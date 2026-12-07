@@ -1,3 +1,4 @@
+import enum
 import math
 from dataclasses import dataclass
 import typing
@@ -58,6 +59,26 @@ def _zincreasing_downward_map(z_domain: str) -> bool:
         return False
 
     raise ValueError(f"Domain {z_domain} is currently not covered")
+
+
+class VerticalEPSGCode(enum.IntEnum):
+    MSL_DEPTH_METER = 5715
+    MSL_HEIGHT_METER = 5714
+
+
+def _get_vertical_epsg_code(
+    vertical_uom: ro.LengthUom, zincreasing_downward: bool
+) -> VerticalEPSGCode:
+    match (vertical_uom, zincreasing_downward):
+        case (ro.LengthUom.M, True):
+            return VerticalEPSGCode.MSL_DEPTH_METER
+        case (ro.LengthUom.M, False):
+            return VerticalEPSGCode.MSL_HEIGHT_METER
+
+    raise NotImplementedError(
+        "There are currently no mappings from "
+        f"({vertical_uom = }, {zincreasing_downward = }) to a vertical EPSG-code"
+    )
 
 
 class SurfaceGridResqmlObject(typing.NamedTuple):
@@ -265,6 +286,12 @@ def surface_grid_record_to_resqml(
         # `vertical_uom`-field is a little strange in this case.
         vertical_uom = ro.LengthUom.M
 
+    # The direction of positive z-values is decided by the `source.z_domain`.
+    zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
+
+    # Get vertical EPSG-code based on vertical units and the direction of the
+    # vertical axis.
+
     osdu_crs_alias = ro.ObjectAlias(
         identifier=osdu_crs.record_id,
         authority="osdu",
@@ -289,8 +316,7 @@ def surface_grid_record_to_resqml(
         # See comments above on the strangeness of this field when we are
         # dealing with a `ro.obj_LocalTime3dCrs`-object.
         "vertical_uom": vertical_uom,
-        # The direction of positive z-values is decided by the `source.z_domain`.
-        "zincreasing_downward": _zincreasing_downward_map(surface.source.z_domain),
+        "zincreasing_downward": zincreasing_downward,
         "aliases": [raw_crs_alias, osdu_crs_alias],
     }
 
