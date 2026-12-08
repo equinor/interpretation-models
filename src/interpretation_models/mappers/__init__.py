@@ -7,7 +7,7 @@ from interpretation_models.mappers.openworks.collection import (
 from interpretation_models.mappers.openworks.surfacegrid import surfacegrid_from_ow
 from interpretation_models.mappers.resqml.v201.surface_grid import (
     surface_grid_record_to_resqml,
-    CRSInfo,
+    HorizontalCRSInfo,
     VerticalCRSInfo,
 )
 
@@ -16,6 +16,6 @@ __all__ = [
     "collection_item_from_ow",
     "surfacegrid_from_ow",
     "surface_grid_record_to_resqml",
-    "CRSInfo",
+    "HorizontalCRSInfo",
     "VerticalCRSInfo",
 ]
