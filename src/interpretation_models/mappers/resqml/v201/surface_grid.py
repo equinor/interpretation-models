@@ -28,6 +28,13 @@ class CRSInfo:
     source_crs_code: int | None
 
 
+@dataclass(frozen=True)
+class VerticalCRSInfo:
+    record_id: str
+    crs_type: str
+    vertical_units: str | None
+
+
 def _time_length_unit_mapper(unit: str) -> ro.TimeUom | ro.LengthUom:
     # Clean the units; make them lower and strip trailing whitespace.
     unit = unit.lower().strip()
@@ -92,6 +99,7 @@ def surface_grid_record_to_resqml(
     surface: SurfaceGridRecord,
     uuid_namespace: uuid.UUID,
     crs_osdu_map: typing.Callable[[str], CRSInfo],
+    vertical_crs_osdu_map: typing.Callable[[int], VerticalCRSInfo],
     originator: str | None = None,
     description: str | None = None,
 ) -> SurfaceGridResqmlObject:
@@ -204,9 +212,12 @@ def surface_grid_record_to_resqml(
     # Put the raw CRS-string into an `ObjectAlias`-object.
     raw_crs_alias = ro.ObjectAlias(
         identifier=surface.source.crs,
+        description="Id of the horizontal crs in Equinor",
         # Equinor is the authority for the `ST_`-strings.
         authority="Equinor",
     )
+    # Create a list of aliases.
+    aliases = [raw_crs_alias]
 
     z_unit = _time_length_unit_mapper(surface.source.z_unit)
 
@@ -288,15 +299,46 @@ def surface_grid_record_to_resqml(
     # The direction of positive z-values is decided by the `source.z_domain`.
     zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
 
-    # Get vertical EPSG-code based on vertical units and the direction of the
-    # vertical axis.
-    vertical_epsg_code = _get_vertical_epsg_code(vertical_uom, zincreasing_downward)
-    vertical_crs = ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
+    if isinstance(z_unit, ro.LengthUom):
+        # Get vertical EPSG-code based on vertical units and the direction of the
+        # vertical axis.
+        vertical_epsg_code = _get_vertical_epsg_code(vertical_uom, zincreasing_downward)
+        vertical_crs = ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
+        osdu_vertical_crs = vertical_crs_osdu_map(int(vertical_epsg_code))
+
+        if osdu_vertical_crs.crs_type.lower() != "verticalcrs":
+            raise NotImplementedError(
+                f"Unsupported vertical coordinate system type: {osdu_vertical_crs.crs_type}"
+            )
+
+        vertical_uom_map = {
+            f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
+        }
+        if (
+            osdu_vertical_crs.vertical_units is None
+            or vertical_uom_map[osdu_vertical_crs.vertical_units] != vertical_uom
+        ):
+            raise ValueError(
+                "The vertical units from OSDU core does not match the vertical units from "
+                f"the surface grid record: {osdu_vertical_crs.vertical_units} != "
+                f"{vertical_uom}"
+            )
+
+        osdu_vertical_crs_alias = ro.ObjectAlias(
+            identifier=osdu_vertical_crs.record_id,
+            description="Id of the vertical crs in OSDU core",
+            authority="osdu",
+        )
+        aliases.append(osdu_vertical_crs_alias)
+    else:
+        vertical_crs = ro.VerticalUnknownCrs(unknown="not applicable")
 
     osdu_crs_alias = ro.ObjectAlias(
         identifier=osdu_crs.record_id,
+        description="Id of horizontal crs in OSDU core",
         authority="osdu",
     )
+    aliases.append(osdu_crs_alias)
 
     shared_crs_parameters = {
         "citation": shared_citation,
@@ -318,7 +360,7 @@ def surface_grid_record_to_resqml(
         # dealing with a `ro.obj_LocalTime3dCrs`-object.
         "vertical_uom": vertical_uom,
         "zincreasing_downward": zincreasing_downward,
-        "aliases": [raw_crs_alias, osdu_crs_alias],
+        "aliases": aliases,
     }
 
     if isinstance(z_unit, ro.LengthUom):
