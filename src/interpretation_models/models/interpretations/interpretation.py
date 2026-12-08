@@ -1,6 +1,12 @@
 from pydantic import BaseModel
 from interpretation_models.models.interpretations.extent import Extent
-from interpretation_models.models.interpretations.metadata import InterpretationSourceMetadata, InterpretationProcessingMetadata, OWMetadata, OWSurfaceGridMetadata, PetrelMetadata
+from interpretation_models.models.interpretations.metadata import (
+    InterpretationSourceMetadata,
+    InterpretationProcessingMetadata,
+    OWMetadata,
+    OWSurfaceGridMetadata,
+    PetrelMetadata,
+)
 
 
 class InterpretationRecord(BaseModel):
@@ -48,5 +54,5 @@ class SurfaceGridRecord(GriddedInterpretationRecord):
     In the case the values represent a property, there's optionally included a parent structural surface that the
     property is defined on.
     """
-    source_ow: OWSurfaceGridMetadata | None = None
 
+    source_ow: OWSurfaceGridMetadata | None = None

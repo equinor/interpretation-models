@@ -1,4 +1,9 @@
-from interpretation_models.tables.tablespec import ColumnSpec, ForeignKeySpec, ModelTableDef, TableSpec
+from interpretation_models.tables.tablespec import (
+    ColumnSpec,
+    ForeignKeySpec,
+    ModelTableDef,
+    TableSpec,
+)
 from interpretation_models.tables.model_to_table import (
     UnknownColumnError,
     flatten_columns,

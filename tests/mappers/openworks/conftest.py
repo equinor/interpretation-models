@@ -57,12 +57,14 @@ def ow_isetdataobject_rgrid() -> ISetDataObject:
         data_object_name="Draupne Fm. depth",
         create_user_id="USER1",
         create_date=datetime(2020, 5, 10, 8, 0, 0),
-        native_uid=json.dumps({
-            "interpretation_set_id": 100,
-            "iset_folder_id": 201,
-            "data_key": "attribute=Depth;dataSource=IHD;geoName=Draupne Fm.;geoType=SURFACE;mapDataSetName=draupneDepth;",
-            "data_type": "Rgrid",
-        }),
+        native_uid=json.dumps(
+            {
+                "interpretation_set_id": 100,
+                "iset_folder_id": 201,
+                "data_key": "attribute=Depth;dataSource=IHD;geoName=Draupne Fm.;geoType=SURFACE;mapDataSetName=draupneDepth;",
+                "data_type": "Rgrid",
+            }
+        ),
     )
 
 
@@ -81,12 +83,14 @@ def ow_isetdataobject_map2d() -> ISetDataObject:
         create_date=datetime(2020, 3, 15, 10, 30, 0),
         update_user_id="USER2",
         update_date=datetime(2021, 6, 20, 14, 0, 0),
-        native_uid=json.dumps({
-            "interpretation_set_id": 100,
-            "iset_folder_id": 201,
-            "data_key": "CntrParmName=contour;gridId=1357;interpreter=INTERP;",
-            "data_type": "Map2D",
-        }),
+        native_uid=json.dumps(
+            {
+                "interpretation_set_id": 100,
+                "iset_folder_id": 201,
+                "data_key": "CntrParmName=contour;gridId=1357;interpreter=INTERP;",
+                "data_type": "Map2D",
+            }
+        ),
     )
 
 
@@ -100,10 +104,12 @@ def ow_isetdataobject_map2d_no_gridid() -> ISetDataObject:
         data_type="Map2D",
         data_object_id=42,
         data_object_name="Broken Map2D",
-        native_uid=json.dumps({
-            "interpretation_set_id": 100,
-            "iset_folder_id": 203,
-            "data_key": "CntrParmName=contour;interpreter=IHD;",
-            "data_type": "Map2D",
-        }),
+        native_uid=json.dumps(
+            {
+                "interpretation_set_id": 100,
+                "iset_folder_id": 203,
+                "data_key": "CntrParmName=contour;interpreter=IHD;",
+                "data_type": "Map2D",
+            }
+        ),
     )

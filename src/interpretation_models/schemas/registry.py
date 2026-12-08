@@ -10,6 +10,7 @@ from typing import Self
 
 logger = logging.getLogger(__name__)
 
+
 class SchemaName(StrEnum):
     """Known table schema names."""
 
@@ -32,11 +33,14 @@ class SchemaRegistry:
     def __new__(cls) -> Self:
         if cls._instance is None:
             logger.debug("Initializing the 'SchemaRegistry'")
-            
+
             instance = super().__new__(cls)
-            instance._definitions_path = importlib.resources.files("interpretation_models.schemas") / "definitions"
+            instance._definitions_path = (
+                importlib.resources.files("interpretation_models.schemas")
+                / "definitions"
+            )
             cls._instance = instance
-            
+
         return cls._instance
 
     def versions(self) -> list[int]:
@@ -57,7 +61,7 @@ class SchemaRegistry:
 
         if not all_versions:
             raise FileNotFoundError("No schema files found.")
-        
+
         last_version = all_versions[-1]
 
         logger.debug(f"Latest schema version determined: '{last_version}'")
@@ -80,13 +84,15 @@ class SchemaRegistry:
         ref = self._definitions_path / f"v{version}" / f"{name.value}.json"
 
         try:
-            logger.debug(f"Loading schema from {ref} for {name.value}, version {version}")
+            logger.debug(
+                f"Loading schema from {ref} for {name.value}, version {version}"
+            )
             content = ref.read_text(encoding="utf-8")
         except FileNotFoundError as exc:
             message = f"Schema not found: v{version}/{name.value}.json"
             logger.error(message)
             raise FileNotFoundError(message) from exc
-        
+
         logger.debug(f"Loaded schema for {name.value}")
 
         return json.loads(content)

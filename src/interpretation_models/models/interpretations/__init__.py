@@ -19,5 +19,31 @@ from interpretation_models.models.interpretations.interpretation import (
     VectorInterpretationRecord,
     SurfaceGridRecord,
 )
-from interpretation_models.models.interpretations.collection import Collection, CollectionItem
+from interpretation_models.models.interpretations.collection import (
+    Collection,
+    CollectionItem,
+)
 from interpretation_models.models.interpretations.extent import Extent, Point
+
+
+__all__ = [
+    "ProcessingMetadata",
+    "InterpretationProcessingMetadata",
+    "SourceContext",
+    "SourceMetadata",
+    "InterpretationSourceMetadata",
+    "OWMetadata",
+    "OWSurfaceGridMetadata",
+    "OWCollectionMetadata",
+    "OWCollectionItemMetadata",
+    "PetrelMetadata",
+    "InterpretationRecord",
+    "GridGeometry",
+    "GriddedInterpretationRecord",
+    "VectorInterpretationRecord",
+    "SurfaceGridRecord",
+    "Collection",
+    "CollectionItem",
+    "Extent",
+    "Point",
+]

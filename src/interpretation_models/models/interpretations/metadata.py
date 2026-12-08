@@ -15,6 +15,7 @@ class InterpretationProcessingMetadata(ProcessingMetadata):
     Callers can send the information to include directly in the output object without transformation.
     It is optional - if not storing intermediate processing information, this can be skipped.
     """
+
     file_available: bool | None = None
     file_error_message: str | None = None
     file_path: str | None = None
@@ -26,6 +27,7 @@ class SourceContext(BaseModel):
     In the output models, the information derived from this is included as part of SourceMetadata.
     See docs/design_interpretations#source-context for more details.
     """
+
     database: str
     project: str
     timezone: str | None = None
@@ -53,11 +55,13 @@ class InterpretationSourceMetadata(SourceMetadata):
 
 class OWMetadata(BaseModel):
     """Base class for OpenWorks source metadata. Subclassed for each interpretation type."""
+
     pass
 
 
 class OWSurfaceGridMetadata(OWMetadata):
     """OpenWorks metadata specific to surface grids."""
+
     data_source: str | None = None
     geo_name: str | None = None
     geo_type: str | None = None

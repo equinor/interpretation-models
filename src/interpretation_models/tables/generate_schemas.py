@@ -36,10 +36,7 @@ def generate_table_schemas(
     support_tables:
         Manually defined support tables (not backed by a model).
     """
-    specs: list[TableSpec] = [
-        model_to_tablespec(defn)
-        for defn in models
-    ]
+    specs: list[TableSpec] = [model_to_tablespec(defn) for defn in models]
     logger.debug("Built %d model table spec(s)", len(specs))
 
     if support_tables:
@@ -77,7 +74,7 @@ def serialize_table_schemas(
                 f"Schema files already exist for version {version}. "
                 f"Re-run with '--overwrite' to regenerate."
             )
-        
+
         json_model = tablespec_to_json(spec)
         file_path.write_text(
             data=json_model + "\n",
@@ -97,8 +94,8 @@ def main() -> None:
 
     logging.basicConfig(
         level=logging.DEBUG,
-        format="{asctime} [{levelname:^8}] [{name}]: {message}", 
-        datefmt="%Y-%m-%d %H:%M:%S", 
+        format="{asctime} [{levelname:^8}] [{name}]: {message}",
+        datefmt="%Y-%m-%d %H:%M:%S",
         style="{",
     )
 
@@ -107,7 +104,9 @@ def main() -> None:
     output_dir = Path(__file__).resolve().parents[1] / "schemas" / "definitions"
 
     try:
-        serialize_table_schemas(specs, version=SCHEMA_VERSION, output_dir=output_dir, overwrite=overwrite)
+        serialize_table_schemas(
+            specs, version=SCHEMA_VERSION, output_dir=output_dir, overwrite=overwrite
+        )
         logger.info(
             "Wrote %d json file(s) to '%s' for schema version %s.",
             len(specs),

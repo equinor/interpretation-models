@@ -45,8 +45,9 @@ def test_map_ow_source_metadata_update_date_falls_back_to_create_date():
     )
     source_context = SourceContext(database="DB", project="PROJ", timezone=timezone)
 
-    result = metadata.source_metadata_from_ow(ow_iset, source_context, id="uid1", name="Test ISet")
+    result = metadata.source_metadata_from_ow(
+        ow_iset, source_context, id="uid1", name="Test ISet"
+    )
 
     assert result.update_user == "creator"
     assert result.update_date_utc == result.create_date_utc
-
