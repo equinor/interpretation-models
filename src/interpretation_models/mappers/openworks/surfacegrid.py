@@ -2,7 +2,10 @@ import math
 import logging
 
 from interpretation_models.models import SourceContext
-from interpretation_models.models import OWSurfaceGridMetadata, InterpretationProcessingMetadata
+from interpretation_models.models import (
+    OWSurfaceGridMetadata,
+    InterpretationProcessingMetadata,
+)
 from interpretation_models.models import GridGeometry
 from interpretation_models.models import SurfaceGridRecord
 from interpretation_models.models import InterpretationDataType
@@ -16,24 +19,32 @@ logger = logging.getLogger(__name__)
 def _calculate_extent_from_geometry(geometry: GridGeometry) -> None:
     return None  # TODO: implement extent calculation based on grid geometry (bulk data)
 
+
 def _classify_domain_from_unit_type(z_unit_type: str | None) -> str:
-    _DEFAULT_VALUE = 'OTHER'
+    _DEFAULT_VALUE = "OTHER"
 
     _DOMAIN_BY_UNIT_TYPE = {
-        'depth measure': 'DEPTH',
-        'seismic time': 'TIME',
+        "depth measure": "DEPTH",
+        "seismic time": "TIME",
     }
 
     if z_unit_type is None:
         return _DEFAULT_VALUE
-    
+
     return _DOMAIN_BY_UNIT_TYPE.get(z_unit_type.lower(), _DEFAULT_VALUE)
 
+
 def _calculate_grid_ntotal(geometry: GridGeometry) -> int | None:
-    return geometry.ncol * geometry.nrow if geometry.ncol is not None and geometry.nrow is not None else None
+    return (
+        geometry.ncol * geometry.nrow
+        if geometry.ncol is not None and geometry.nrow is not None
+        else None
+    )
+
 
 def _calculate_grid_nnan() -> int | None:
     return None  # TODO: implement grid nnan calculation based on grid values (bulk data), which are not yet included in the model
+
 
 def surfacegrid_from_ow(
     ow_surface: SurfaceGrid | SurfaceGridProperties,
@@ -50,10 +61,16 @@ def surfacegrid_from_ow(
     Returns:
         SurfaceGridRecord instance
     """
-    logger.debug("Calling surfacegrid_from_ow() - Mapping OW SurfaceGrid to SurfaceGridRecord")
+    logger.debug(
+        "Calling surfacegrid_from_ow() - Mapping OW SurfaceGrid to SurfaceGridRecord"
+    )
 
     # id is nullable, so we try to iterate through other unique attributes in case it is null
-    native_id: str = ow_surface.native_uid or ow_surface.alternate_uid or ow_surface.map_data_set_name
+    native_id: str = (
+        ow_surface.native_uid
+        or ow_surface.alternate_uid
+        or ow_surface.map_data_set_name
+    )
 
     source_metadata = metadata.interpretation_source_metadata_from_ow(
         ow_object=ow_surface,
@@ -85,7 +102,9 @@ def surfacegrid_from_ow(
         left_handed=True,
     )
 
-    id = id_generate(source_context, f"{InterpretationDataType.SURFACE_GRID.value}:{native_id}")
+    id = id_generate(
+        source_context, f"{InterpretationDataType.SURFACE_GRID.value}:{native_id}"
+    )
 
     logger.debug(f"SurfaceGridRecord created with id: {id}")
 
@@ -95,8 +114,8 @@ def surfacegrid_from_ow(
         source_ow=source_ow_metadata,
         processing=processing_metadata,
         grid_ntotal=_calculate_grid_ntotal(geometry),
-        grid_nnan = _calculate_grid_nnan(),
+        grid_nnan=_calculate_grid_nnan(),
         geometry=geometry,
         extent=_calculate_extent_from_geometry(geometry),
-        z_domain=_classify_domain_from_unit_type(ow_surface.z_unit_type)
+        z_domain=_classify_domain_from_unit_type(ow_surface.z_unit_type),
     )

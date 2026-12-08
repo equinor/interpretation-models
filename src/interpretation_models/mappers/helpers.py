@@ -23,7 +23,5 @@ def convert_date_to_utc(
     return local_dt.astimezone(pytz.utc)
 
 
-def id_generate(
-    context: SourceContext, native_id: str
-) -> str:
+def id_generate(context: SourceContext, native_id: str) -> str:
     return f"{context.database}:{context.project}:{native_id}"

@@ -11,7 +11,12 @@ not on the Pydantic model objects themselves.
 from interpretation_models.models import SurfaceGridRecord
 from interpretation_models.models import Collection, CollectionItem
 from interpretation_models.schemas.registry import SchemaName
-from interpretation_models.tables.tablespec import ModelTableDef, TableSpec, ColumnSpec, ForeignKeySpec
+from interpretation_models.tables.tablespec import (
+    ModelTableDef,
+    TableSpec,
+    ColumnSpec,
+    ForeignKeySpec,
+)
 
 # ---------------------------------------------------------------------------
 # Model tables
@@ -66,11 +71,36 @@ COLLECTION_ACTIVITY_TABLE = TableSpec(
     - which collections had updates on surface grids in the last hour
     """,
     columns=[
-        ColumnSpec(name="event_date", type="datetime", nullable=False, description="Timestamp of the activity event"),
-        ColumnSpec(name="event_type", type="string", nullable=False, description="Type of update. Possible values: ObjectUpdate, CollectionInsert, CollectionRemove"),
-        ColumnSpec(name="collection_id", type="string", nullable=True, description="Identifier of the affected collection"),
-        ColumnSpec(name="object_id", type="string", nullable=True, description="Identifier of the object inserted, removed or updated"),
-        ColumnSpec(name="datatype", type="string", nullable=True, description="Datatype of the object affected by the event"),
+        ColumnSpec(
+            name="event_date",
+            type="datetime",
+            nullable=False,
+            description="Timestamp of the activity event",
+        ),
+        ColumnSpec(
+            name="event_type",
+            type="string",
+            nullable=False,
+            description="Type of update. Possible values: ObjectUpdate, CollectionInsert, CollectionRemove",
+        ),
+        ColumnSpec(
+            name="collection_id",
+            type="string",
+            nullable=True,
+            description="Identifier of the affected collection",
+        ),
+        ColumnSpec(
+            name="object_id",
+            type="string",
+            nullable=True,
+            description="Identifier of the object inserted, removed or updated",
+        ),
+        ColumnSpec(
+            name="datatype",
+            type="string",
+            nullable=True,
+            description="Datatype of the object affected by the event",
+        ),
     ],
     primary_key=["event_date", "event_type", "collection_id", "object_id"],
     natural_key=["event_date", "event_type", "collection_id", "object_id"],

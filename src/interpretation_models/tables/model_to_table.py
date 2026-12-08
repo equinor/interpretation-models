@@ -92,7 +92,9 @@ def _walk_model_fields(
         nullable, inner_type = _unwrap_optional(field_info.annotation)
 
         if isinstance(inner_type, type) and issubclass(inner_type, BaseModel):
-            yield from _walk_model_fields(inner_type, col_prefix=col_name, source_prefix=src_path)
+            yield from _walk_model_fields(
+                inner_type, col_prefix=col_name, source_prefix=src_path
+            )
         else:
             yield col_name, src_path, field_info, inner_type, nullable
 
@@ -121,7 +123,9 @@ def flatten_columns(model: type[BaseModel]) -> list[ColumnSpec]:
             description=field_info.description or "",
             source_field=src_path,
         )
-        for col_name, src_path, field_info, inner_type, nullable in _walk_model_fields(model)
+        for col_name, src_path, field_info, inner_type, nullable in _walk_model_fields(
+            model
+        )
     ]
 
 
@@ -173,7 +177,9 @@ def unflatten_record(model: type[TBaseModel], row: Mapping[str, object]) -> TBas
     valid_columns = {col_name for col_name, *_ in fields}
     invalid_columns = sorted(set(row) - valid_columns)
     if invalid_columns:
-        raise UnknownColumnError(f"Unknown columns for {model.__name__}: {invalid_columns}")
+        raise UnknownColumnError(
+            f"Unknown columns for {model.__name__}: {invalid_columns}"
+        )
 
     nested: dict[str, Any] = {}
     for col_name, src_path, *_ in fields:
@@ -207,9 +213,15 @@ def model_to_tablespec(
     key_columns = [
         *model_table.primary_key,
         *model_table.natural_key,
-        *(column for foreign_key in model_table.foreign_keys for column in foreign_key.columns),
+        *(
+            column
+            for foreign_key in model_table.foreign_keys
+            for column in foreign_key.columns
+        ),
     ]
-    missing_columns = sorted({column for column in key_columns if column not in model_attributes})
+    missing_columns = sorted(
+        {column for column in key_columns if column not in model_attributes}
+    )
     if missing_columns and len(missing_columns) > 0:
         raise ValueError(f"Key columns not defined in model: {missing_columns}")
 

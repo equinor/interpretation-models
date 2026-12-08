@@ -1,6 +1,10 @@
 import datetime
 
-from interpretation_models.mappers.helpers import convert_date_to_utc, id_generate, localize_date
+from interpretation_models.mappers.helpers import (
+    convert_date_to_utc,
+    id_generate,
+    localize_date,
+)
 
 
 def test_convert_date_to_utc_normal_time():
@@ -47,6 +51,7 @@ def test_id_generate_with_native_id(source_context):
 def test_id_generate_with_empty_id(source_context):
     result = id_generate(source_context, "")
     assert result == "SOME_DB:SOME_PROJECT:"
+
 
 def test_id_generate_with_combined_id(source_context):
     result = id_generate(source_context, "something:other_thing:12345")

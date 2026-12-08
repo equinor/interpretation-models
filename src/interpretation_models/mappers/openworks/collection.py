@@ -4,7 +4,12 @@ import re
 
 from interpretation_models.models import SourceContext
 from interpretation_models.models import OWDataType, InterpretationDataType
-from interpretation_models.models import ProcessingMetadata, OWCollectionMetadata, OWCollectionItemMetadata, InterpretationProcessingMetadata
+from interpretation_models.models import (
+    ProcessingMetadata,
+    OWCollectionMetadata,
+    OWCollectionItemMetadata,
+    InterpretationProcessingMetadata,
+)
 from interpretation_models.models import Collection, CollectionItem
 from interpretation_models.mappers.openworks import metadata
 from interpretation_models.mappers.helpers import id_generate
@@ -39,15 +44,14 @@ def collection_from_ow(
     )
 
     source_ow_metadata = OWCollectionMetadata(
-        field_prospect_name=ow_iset.field_prospect_name,
-        data_source=ow_iset.data_source
+        field_prospect_name=ow_iset.field_prospect_name, data_source=ow_iset.data_source
     )
 
     return Collection(
         id=id_generate(source_context, f"Collection:{ow_iset.interpretation_set_id}"),
         source=source_metadata,
         source_ow=source_ow_metadata,
-        processing=processing_metadata
+        processing=processing_metadata,
     )
 
 
@@ -71,7 +75,9 @@ def _resolve_map2d_grid_id(native_uid: str | None) -> str:
     except (TypeError, json.JSONDecodeError):
         return ""
 
-    data_key = native_uid_data.get("data_key") if isinstance(native_uid_data, dict) else None
+    data_key = (
+        native_uid_data.get("data_key") if isinstance(native_uid_data, dict) else None
+    )
     if not isinstance(data_key, str):
         return ""
 
@@ -97,7 +103,7 @@ def _resolve_id(ow_data_object: ISetDataObject) -> str:
     # for objects other than Map2D, we assume the data object id is the direct id of the intended object
     if not ow_data_object.data_object_id:
         return ""
-    return str(ow_data_object.data_object_id) 
+    return str(ow_data_object.data_object_id)
 
 
 def collection_item_from_ow(
@@ -118,9 +124,13 @@ def collection_item_from_ow(
     """
     logger.debug("Calling collection_item_from_ow()")
 
-    ow_id: str = str(ow_data_object.data_object_id) if ow_data_object.data_object_id else ow_data_object.data_key
+    ow_id: str = (
+        str(ow_data_object.data_object_id)
+        if ow_data_object.data_object_id
+        else ow_data_object.data_key
+    )
     source_metadata = metadata.source_metadata_from_ow(
-        ow_object=ow_data_object, 
+        ow_object=ow_data_object,
         source_context=source_context,
         id=ow_id,
         name=ow_data_object.data_object_name,
@@ -133,15 +143,24 @@ def collection_item_from_ow(
         iset_folder_id=ow_data_object.iset_folder_id,
     )
 
-    ow_datatype: OWDataType = OWDataType(ow_data_object.data_type) if ow_data_object.data_type in OWDataType._value2member_map_ else OWDataType.OTHERS
+    ow_datatype: OWDataType = (
+        OWDataType(ow_data_object.data_type)
+        if ow_data_object.data_type in OWDataType._value2member_map_
+        else OWDataType.OTHERS
+    )
     resolved_datatype: InterpretationDataType = _map_dataobject_datatype(ow_datatype)
     resolved_id = _resolve_id(ow_data_object)
     collection_id = ow_data_object.interpretation_set_id
 
     return CollectionItem(
-        id = id_generate(source_context, f"Collection:{collection_id}:{resolved_datatype.value}:{resolved_id}"),
+        id=id_generate(
+            source_context,
+            f"Collection:{collection_id}:{resolved_datatype.value}:{resolved_id}",
+        ),
         collection_id=id_generate(source_context, f"Collection:{collection_id}"),
-        object_id=id_generate(source_context, f"{resolved_datatype.value}:{resolved_id}"),
+        object_id=id_generate(
+            source_context, f"{resolved_datatype.value}:{resolved_id}"
+        ),
         datatype=resolved_datatype,
         source=source_metadata,
         source_ow=source_ow_metadata,

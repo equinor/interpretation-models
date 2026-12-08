@@ -1,10 +1,15 @@
 from pydantic import BaseModel
 from interpretation_models.models.enums import InterpretationDataType
-from interpretation_models.models.interpretations.metadata import SourceMetadata, ProcessingMetadata, OWCollectionMetadata, OWCollectionItemMetadata
+from interpretation_models.models.interpretations.metadata import (
+    SourceMetadata,
+    ProcessingMetadata,
+    OWCollectionMetadata,
+    OWCollectionItemMetadata,
+)
 
 
 class CollectionItem(BaseModel):
-    id:str
+    id: str
     collection_id: str
     object_id: str
     datatype: InterpretationDataType

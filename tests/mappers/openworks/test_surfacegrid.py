@@ -5,14 +5,21 @@ structure and values, and that flatten_record produces a dict whose keys
 and values match the record.
 """
 
-
 import pytest
 from interpretation_models.mappers import surfacegrid_from_ow
 from interpretation_models.models import SurfaceGridRecord
-from interpretation_models.tables import UnknownColumnError, flatten_record, flatten_columns, unflatten_record
+from interpretation_models.tables import (
+    UnknownColumnError,
+    flatten_record,
+    flatten_columns,
+    unflatten_record,
+)
+
 
 @pytest.fixture
-def surface_record(surfacegrid_obj, source_context, processing_metadata) -> SurfaceGridRecord:
+def surface_record(
+    surfacegrid_obj, source_context, processing_metadata
+) -> SurfaceGridRecord:
     return surfacegrid_from_ow(surfacegrid_obj, source_context, processing_metadata)
 
 
@@ -22,14 +29,15 @@ class TestMapSurfacegridContract:
     def test_returns_surfacegrid_record(self, surface_record):
         assert isinstance(surface_record, SurfaceGridRecord)
 
-    def test_source_metadata_populated(self, surface_record, surfacegrid_obj, source_context):
+    def test_source_metadata_populated(
+        self, surface_record, surfacegrid_obj, source_context
+    ):
         src = surface_record.source
         assert src is not None
         assert src.database == source_context.database
         assert src.project == source_context.project
         assert src.id == surfacegrid_obj.native_uid
         assert src.name == surfacegrid_obj.map_data_set_name
-    
 
     def test_geometry_populated(self, surface_record, surfacegrid_obj):
         geom = surface_record.geometry
@@ -95,13 +103,14 @@ class TestFlattenSurfaceGridRecord:
             "geometry_left_handed": True,
             "grid_ntotal": 552891,
             "grid_nnan": None,
-            "z_domain": "DEPTH"
+            "z_domain": "DEPTH",
         }
         assert flat == expected
 
     def test_flat_values_are_json_serializable(self, flat):
         """All values should be JSON-compatible primitives (no Pydantic objects)."""
         import json
+
         json.dumps(flat, default=str)  # should not raise
 
 
