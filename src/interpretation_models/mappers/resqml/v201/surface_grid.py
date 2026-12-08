@@ -1,3 +1,4 @@
+import enum
 import math
 from dataclasses import dataclass
 import typing
@@ -12,11 +13,7 @@ from interpretation_models.tables import flatten_record
 
 
 @dataclass(frozen=True)
-class CRSInfo:
-    """Container with relevant CRS information (for our use-case) fetched from
-    a `reference-data--CoordinateSystemReference:1.*`-object in OSDU core.
-    """
-
+class HorizontalCRSInfo:
     name: str
     record_id: str
     code_space: str
@@ -25,6 +22,13 @@ class CRSInfo:
     horizontal_units: str | None
     source_crs_authority: str | None
     source_crs_code: int | None
+
+
+@dataclass(frozen=True)
+class VerticalCRSInfo:
+    record_id: str
+    crs_type: str
+    vertical_units: str | None
 
 
 def _time_length_unit_mapper(unit: str) -> ro.TimeUom | ro.LengthUom:
@@ -60,6 +64,26 @@ def _zincreasing_downward_map(z_domain: str) -> bool:
     raise ValueError(f"Domain {z_domain} is currently not covered")
 
 
+class VerticalEPSGCode(enum.IntEnum):
+    MSL_DEPTH_METER = 5715
+    MSL_HEIGHT_METER = 5714
+
+
+def _get_vertical_epsg_code(
+    vertical_uom: ro.LengthUom, zincreasing_downward: bool
+) -> VerticalEPSGCode:
+    match (vertical_uom, zincreasing_downward):
+        case (ro.LengthUom.M, True):
+            return VerticalEPSGCode.MSL_DEPTH_METER
+        case (ro.LengthUom.M, False):
+            return VerticalEPSGCode.MSL_HEIGHT_METER
+
+    raise NotImplementedError(
+        "There are currently no mappings from "
+        f"({vertical_uom = }, {zincreasing_downward = }) to a vertical EPSG-code"
+    )
+
+
 class SurfaceGridResqmlObject(typing.NamedTuple):
     epc: ro.obj_EpcExternalPartReference
     crs: ro.AbstractLocal3dCrs
@@ -70,7 +94,8 @@ class SurfaceGridResqmlObject(typing.NamedTuple):
 def surface_grid_record_to_resqml(
     surface: SurfaceGridRecord,
     uuid_namespace: uuid.UUID,
-    crs_osdu_map: typing.Callable[[str], CRSInfo],
+    horizontal_crs_osdu_map: typing.Callable[[str], HorizontalCRSInfo],
+    vertical_crs_osdu_map: typing.Callable[[int], VerticalCRSInfo],
     originator: str | None = None,
     description: str | None = None,
 ) -> SurfaceGridResqmlObject:
@@ -84,9 +109,14 @@ def surface_grid_record_to_resqml(
         A `uuid.UUID`-object that can be used as a namespace in the
         `uuid.uuid5`-call. The purpose is to ensure reproducible uuid-strings
         within a shared namespace.
-    crs_osdu_map
+    horizontal_crs_osdu_map
         A callback that takes in a crs-string (read from
-        `SurfaceGridRecord.source.crs`) and returns a `CRSInfo`-object. The
+        `SurfaceGridRecord.source.crs`) and returns a `HorizontalCRSInfo`-object. The
+        intention is to the delegate the connection details to the caller.
+    vertical_crs_osdu_map
+        A callback that takes in an integer EPSG-code determine from the
+        direction of the z-axis and the units of the z-values for the
+        `SurfaceGridRecord`, and returns a `VerticalCRSInfo`-object. The
         intention is to the delegate the connection details to the caller.
     originator
         An optional parameter (provided that the `SurfaceGridRecord`-object
@@ -183,9 +213,12 @@ def surface_grid_record_to_resqml(
     # Put the raw CRS-string into an `ObjectAlias`-object.
     raw_crs_alias = ro.ObjectAlias(
         identifier=surface.source.crs,
+        description="Id of the horizontal crs in Equinor",
         # Equinor is the authority for the `ST_`-strings.
         authority="Equinor",
     )
+    # Create a list of aliases.
+    aliases = [raw_crs_alias]
 
     z_unit = _time_length_unit_mapper(surface.source.z_unit)
 
@@ -212,48 +245,49 @@ def surface_grid_record_to_resqml(
     # don't support it).  In other words, we should not get any vertical
     # crs-strings.
 
-    osdu_crs = crs_osdu_map(surface.source.crs)
-    assert osdu_crs.name == surface.source.crs
+    horizontal_osdu_crs = horizontal_crs_osdu_map(surface.source.crs)
+    assert horizontal_osdu_crs.name == surface.source.crs
 
     # Catch invalid crs types. We only deal with projected and bound crses.
-    if osdu_crs.crs_type not in ["ProjectedCRS", "BoundCRS"]:
+    if horizontal_osdu_crs.crs_type not in ["ProjectedCRS", "BoundCRS"]:
         raise NotImplementedError(
-            f"Unsupported coordinate reference system type: {osdu_crs.crs_type}"
+            f"Unsupported coordinate reference system type: {horizontal_osdu_crs.crs_type}"
         )
 
     # If the horizontal units are missing (i.e., `None`), we are most likely
     # dealing with a vertical crs, which we do not support.
-    if osdu_crs.horizontal_units is None:
+    if horizontal_osdu_crs.horizontal_units is None:
         raise ValueError(f"Missing horizontal units for crs '{surface.source.crs}'")
 
-    if osdu_crs.code_space.lower() == "epsg":
-        projected_epsg_code = osdu_crs.code_as_number
+    if horizontal_osdu_crs.code_space.lower() == "epsg":
+        projected_epsg_code = horizontal_osdu_crs.code_as_number
         assert 1024 <= projected_epsg_code < 32767
         projected_crs = ro.ProjectedCrsEpsgCode(epsg_code=projected_epsg_code)
-    elif osdu_crs.code_space.lower() == "equinor":
+    elif horizontal_osdu_crs.code_space.lower() == "equinor":
         # Check if the bound CRS uses an EPSG-code for its source crs. If so,
         # we populate the projected crs with this code.
         if (
-            osdu_crs.source_crs_authority is not None
-            and osdu_crs.source_crs_code is not None
+            horizontal_osdu_crs.source_crs_authority is not None
+            and horizontal_osdu_crs.source_crs_code is not None
         ):
-            assert osdu_crs.source_crs_authority.lower() == "epsg"
-            projected_crs = ro.ProjectedCrsEpsgCode(epsg_code=osdu_crs.source_crs_code)
+            assert horizontal_osdu_crs.source_crs_authority.lower() == "epsg"
+            projected_crs = ro.ProjectedCrsEpsgCode(
+                epsg_code=horizontal_osdu_crs.source_crs_code
+            )
         else:
             # Add the EPSG-like code from Equinor as an unknown crs.
             projected_crs = ro.ProjectedUnknownCrs(
-                unknown=f"Equinor code: {osdu_crs.code_as_number}",
+                unknown=f"Equinor code: {horizontal_osdu_crs.code_as_number}",
             )
 
     # Hacky way to get the data partition id for comparing the projected uom
     # values.
-    data_partition_id = osdu_crs.record_id.split(":")[0]
+    data_partition_id = horizontal_osdu_crs.record_id.split(":")[0]
     projected_uom_map = {
         f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
     }
-    projected_uom = projected_uom_map[osdu_crs.horizontal_units]
+    projected_uom = projected_uom_map[horizontal_osdu_crs.horizontal_units]
 
-    vertical_crs = ro.VerticalUnknownCrs(unknown="missing")
     if isinstance(z_unit, ro.LengthUom):
         vertical_uom = z_unit
     else:
@@ -265,10 +299,49 @@ def surface_grid_record_to_resqml(
         # `vertical_uom`-field is a little strange in this case.
         vertical_uom = ro.LengthUom.M
 
+    # The direction of positive z-values is decided by the `source.z_domain`.
+    zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
+
+    if isinstance(z_unit, ro.LengthUom):
+        # Get vertical EPSG-code based on vertical units and the direction of the
+        # vertical axis.
+        vertical_epsg_code = _get_vertical_epsg_code(vertical_uom, zincreasing_downward)
+        vertical_crs = ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
+        osdu_vertical_crs = vertical_crs_osdu_map(int(vertical_epsg_code))
+
+        if osdu_vertical_crs.crs_type.lower() != "verticalcrs":
+            raise NotImplementedError(
+                f"Unsupported vertical coordinate system type: {osdu_vertical_crs.crs_type}"
+            )
+
+        vertical_uom_map = {
+            f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
+        }
+        if (
+            osdu_vertical_crs.vertical_units is None
+            or vertical_uom_map[osdu_vertical_crs.vertical_units] != vertical_uom
+        ):
+            raise ValueError(
+                "The vertical units from OSDU core does not match the vertical units from "
+                f"the surface grid record: {osdu_vertical_crs.vertical_units} != "
+                f"{vertical_uom}"
+            )
+
+        osdu_vertical_crs_alias = ro.ObjectAlias(
+            identifier=osdu_vertical_crs.record_id,
+            description="Id of the vertical crs in OSDU core",
+            authority="osdu",
+        )
+        aliases.append(osdu_vertical_crs_alias)
+    else:
+        vertical_crs = ro.VerticalUnknownCrs(unknown="not applicable")
+
     osdu_crs_alias = ro.ObjectAlias(
-        identifier=osdu_crs.record_id,
+        identifier=horizontal_osdu_crs.record_id,
+        description="Id of horizontal crs in OSDU core",
         authority="osdu",
     )
+    aliases.append(osdu_crs_alias)
 
     shared_crs_parameters = {
         "citation": shared_citation,
@@ -289,9 +362,8 @@ def surface_grid_record_to_resqml(
         # See comments above on the strangeness of this field when we are
         # dealing with a `ro.obj_LocalTime3dCrs`-object.
         "vertical_uom": vertical_uom,
-        # The direction of positive z-values is decided by the `source.z_domain`.
-        "zincreasing_downward": _zincreasing_downward_map(surface.source.z_domain),
-        "aliases": [raw_crs_alias, osdu_crs_alias],
+        "zincreasing_downward": zincreasing_downward,
+        "aliases": aliases,
     }
 
     if isinstance(z_unit, ro.LengthUom):

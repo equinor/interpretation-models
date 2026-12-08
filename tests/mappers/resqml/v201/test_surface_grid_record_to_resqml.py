@@ -1,37 +1,57 @@
 import numpy as np
 import uuid
-from interpretation_models.mappers import surface_grid_record_to_resqml, CRSInfo
+from interpretation_models.mappers import (
+    surface_grid_record_to_resqml,
+    HorizontalCRSInfo,
+    VerticalCRSInfo,
+)
 from interpretation_models.models import SurfaceGridRecord
 from interpretation_models.tables import unflatten_record
 
 
 class TestSurfaceGridRecordToResqml:
     def test_example_data_mapping(self, surface_grid_record) -> None:
-        crs_info = CRSInfo(
+        horizontal_crs_info = HorizontalCRSInfo(
             name=surface_grid_record.source.crs,
-            record_id="dev:reference-data--CoordinateSystemReference:1.2.0:123456",
+            record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
             code_space="Equinor",
             code_as_number=123456567,
             crs_type="BoundCRS",
-            horizontal_units="dev:reference-data--UnitOfMeasure:m:",
+            horizontal_units="data-partition:reference-data--UnitOfMeasure:m:",
             source_crs_authority="EPSG",
             source_crs_code=1234,
         )
+
+        vertical_crs_info = VerticalCRSInfo(
+            record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:654321",
+            crs_type="VerticalCRS",
+            vertical_units="data-partition:reference-data--UnitOfMeasure:m:",
+        )
+
         resqml_objs = surface_grid_record_to_resqml(
             surface_grid_record,
             uuid_namespace=uuid.uuid4(),
-            crs_osdu_map=lambda s: crs_info,
+            horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+            vertical_crs_osdu_map=lambda s: vertical_crs_info,
         )
         crs = resqml_objs.crs
         assert surface_grid_record.source.create_user == crs.citation.originator
         assert surface_grid_record.source.update_user == crs.citation.editor
-        assert crs.projected_crs.epsg_code == crs_info.source_crs_code
+        assert crs.projected_crs.epsg_code == horizontal_crs_info.source_crs_code
+        # The test data is a height map (the z-values are all negative) in meters.
+        assert crs.vertical_crs.epsg_code == 5714
         equinor_crs_alias = next(
             filter(lambda a: a.authority == "Equinor", crs.aliases)
         )
-        osdu_crs_alias = next(filter(lambda a: a.authority == "osdu", crs.aliases))
+        osdu_crs_alias = next(
+            filter(lambda a: a.identifier == horizontal_crs_info.record_id, crs.aliases)
+        )
+        assert osdu_crs_alias.authority == "osdu"
+        osdu_vertical_crs_alias = next(
+            filter(lambda a: a.identifier == vertical_crs_info.record_id, crs.aliases)
+        )
+        assert osdu_vertical_crs_alias.authority == "osdu"
         assert surface_grid_record.source.crs == equinor_crs_alias.identifier
-        assert crs_info.record_id == osdu_crs_alias.identifier
         assert (
             surface_grid_record.source.z_domain == "TVDSS"
             and not crs.zincreasing_downward
