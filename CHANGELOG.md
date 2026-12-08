@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/equinor/interpretation-models/compare/v1.4.0...v1.5.0) (2026-12-08)
+
+
+### Features
+
+* **mapping:** format and lint the source code ([#72](https://github.com/equinor/interpretation-models/issues/72)) ([a851cef](https://github.com/equinor/interpretation-models/commit/a851cefd804dbbfe3eea8d41459afaaac51f149d))
+
 ## [1.4.0](https://github.com/equinor/interpretation-models/compare/v1.3.0...v1.4.0) (2026-10-31)
 
 
