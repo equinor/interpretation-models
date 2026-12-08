@@ -26,6 +26,8 @@ class TestSurfaceGridRecordToResqml:
         assert surface_grid_record.source.create_user == crs.citation.originator
         assert surface_grid_record.source.update_user == crs.citation.editor
         assert crs.projected_crs.epsg_code == crs_info.source_crs_code
+        # The test data is a height map (the z-values are all negative) in meters.
+        assert crs.vertical_crs.epsg_code == 5714
         equinor_crs_alias = next(
             filter(lambda a: a.authority == "Equinor", crs.aliases)
         )

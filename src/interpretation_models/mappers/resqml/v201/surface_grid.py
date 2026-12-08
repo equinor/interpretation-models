@@ -274,7 +274,6 @@ def surface_grid_record_to_resqml(
     }
     projected_uom = projected_uom_map[osdu_crs.horizontal_units]
 
-    vertical_crs = ro.VerticalUnknownCrs(unknown="missing")
     if isinstance(z_unit, ro.LengthUom):
         vertical_uom = z_unit
     else:
@@ -291,6 +290,8 @@ def surface_grid_record_to_resqml(
 
     # Get vertical EPSG-code based on vertical units and the direction of the
     # vertical axis.
+    vertical_epsg_code = _get_vertical_epsg_code(vertical_uom, zincreasing_downward)
+    vertical_crs = ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
 
     osdu_crs_alias = ro.ObjectAlias(
         identifier=osdu_crs.record_id,
