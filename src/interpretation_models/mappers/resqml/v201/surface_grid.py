@@ -14,7 +14,6 @@ from interpretation_models.tables import flatten_record
 
 @dataclass(frozen=True)
 class HorizontalCRSInfo:
-    name: str
     record_id: str
     code_space: str
     code_as_number: int
@@ -29,6 +28,42 @@ class VerticalCRSInfo:
     record_id: str
     crs_type: str
     vertical_units: str | None
+
+
+class SurfaceGridErrorCode(enum.StrEnum):
+    MISSING_ID = "Missing surface grid ID"
+    MISSING_Z_DOMAIN = "Missing z-domain"
+    MISSING_SOURCE = "Missing source"
+    MISSING_SOURCE_CRS = "Missing source CRS"
+    MISSING_SOURCE_Z_UNIT = "Missing source z-unit"
+    MISSING_SOURCE_Z_DOMAIN = "Missing source z-domain"
+    MISSING_SOURCE_ORIGINATOR = "Missing source originator"
+    MISSING_GEOMETRY = "Missing geometry"
+    MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
+    MISSING_HORIZONTAL_CRS_UNITS = "Missing horizontal CRS units"
+    UNSUPPORTED_Z_DOMAIN = "Unsupported z-domain"
+    UNSUPPORTED_UNIT_MAPPING = "Unsupported unit mapping"
+    UNSUPPORTED_VERTICAL_CRS_TYPE = "Unsupported vertical CRS type"
+    UNSUPPORTED_VERTICAL_EPSG_CODE = "Unsupported vertical EPSG code"
+    UNSUPPORTED_VERTICAL_UNIT_TYPE = "Unsupported vertical unit type"
+    UNSUPPORTED_UNIT_DOMAIN_COMBINATION = (
+        "Unsupported combination of z-units and z-domain"
+    )
+    UNSUPPORTED_HORIZONTAL_CRS_TYPE = "Unsupported horizontal CRS type"
+    INVALID_EPSG_CODE = "Invalid EPSG-code"
+    INVALID_SOURCE_CRS_AUTHORITY = "Invalid source CRS authority"
+
+
+class SurfaceGridProcessingError(Exception):
+    def __init__(
+        self,
+        code: SurfaceGridErrorCode,
+        surface: SurfaceGridRecord,
+        message: str | None = None,
+    ) -> None:
+        super().__init__(message if message is not None else str(code))
+        self.code = code
+        self.surface = surface
 
 
 def _time_length_unit_mapper(unit: str) -> ro.TimeUom | ro.LengthUom:
@@ -49,7 +84,9 @@ def _time_length_unit_mapper(unit: str) -> ro.TimeUom | ro.LengthUom:
         case "meter" | "meters":
             return ro.LengthUom.M
 
-    raise ValueError(f"Unit {unit} does not have a mapping to RESQML units")
+    raise NotImplementedError(
+        f"Unit {unit} currently does not have a mapping to RESQML units"
+    )
 
 
 def _zincreasing_downward_map(z_domain: str) -> bool:
@@ -61,7 +98,7 @@ def _zincreasing_downward_map(z_domain: str) -> bool:
     elif z_domain in ["TVDSS", "SSTVD"]:
         return False
 
-    raise ValueError(f"Domain {z_domain} is currently not covered")
+    raise NotImplementedError(f"Domain {z_domain} is currently not covered")
 
 
 class VerticalEPSGCode(enum.IntEnum):
@@ -79,8 +116,8 @@ def _get_vertical_epsg_code(
             return VerticalEPSGCode.MSL_HEIGHT_METER
 
     raise NotImplementedError(
-        "There are currently no mappings from "
-        f"({vertical_uom = }, {zincreasing_downward = }) to a vertical EPSG-code"
+        "Unsupported combination of vertical_uom and zincreasing_downward: "
+        f"({vertical_uom = }, {zincreasing_downward = })"
     )
 
 
@@ -95,7 +132,7 @@ def surface_grid_record_to_resqml(
     surface: SurfaceGridRecord,
     uuid_namespace: uuid.UUID,
     horizontal_crs_osdu_map: typing.Callable[[str], HorizontalCRSInfo],
-    vertical_crs_osdu_map: typing.Callable[[int], VerticalCRSInfo],
+    vertical_crs_osdu_map: typing.Callable[[str], VerticalCRSInfo],
     originator: str | None = None,
     description: str | None = None,
 ) -> SurfaceGridResqmlObject:
@@ -114,8 +151,8 @@ def surface_grid_record_to_resqml(
         `SurfaceGridRecord.source.crs`) and returns a `HorizontalCRSInfo`-object. The
         intention is to the delegate the connection details to the caller.
     vertical_crs_osdu_map
-        A callback that takes in an integer EPSG-code determine from the
-        direction of the z-axis and the units of the z-values for the
+        A callback that takes in an integer EPSG-code (as a string) determine
+        from the direction of the z-axis and the units of the z-values for the
         `SurfaceGridRecord`, and returns a `VerticalCRSInfo`-object. The
         intention is to the delegate the connection details to the caller.
     originator
@@ -134,53 +171,70 @@ def surface_grid_record_to_resqml(
         grid, along with the `path_in_hdf_file`-string used to index the array.
     """
     if surface.id is None:
-        raise ValueError("Missing surface id")
-
-    if surface.geometry.left_handed is None:
-        raise ValueError("Missing `geometry.left_handed`-field")
-
-    if surface.geometry.nrow is None:
-        raise ValueError("Missing `geometry.nrow`-field")
-
-    if surface.geometry.ncol is None:
-        raise ValueError("Missing `geometry.ncol`-field")
-
-    if surface.geometry.rotation is None:
-        raise ValueError("Missing `geometry.rotation`-field")
-
-    if surface.source is None:
-        raise ValueError("Missing source info")
-
-    # We should not process a surface if the `surface.source.crs` is missing.
-    if surface.source.crs is None:
-        raise ValueError("Missing source crs")
-
-    if surface.source.z_unit is None:
-        raise ValueError("Missing units for the z-values")
-
-    if originator is None and surface.source.create_user is None:
-        raise ValueError(
-            "Missing `surface.source.create_user` and `originator`. Provide an "
-            "`originator`."
-        )
-
-    # We currently don't process any other domains than `"TIME"` and `"DEPTH"`.
-    if surface.z_domain is None or surface.z_domain == "OTHER":
-        raise ValueError(
-            f"Domain '{surface.z_domain}' is invalid. Only 'Time' and 'Depth' is "
-            "supported."
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_ID,
+            surface=surface,
         )
 
     if surface.geometry is None:
-        raise ValueError("Missing geometry")
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_GEOMETRY,
+            surface=surface,
+        )
 
-    errors = []
-    for field_name, field_value in surface.geometry.__class__.model_fields.items():
-        if field_value is None:
-            errors.append(ValueError(f"Missing field '{field_name}'"))
+    missing_fields = [
+        field_name
+        for field_name in surface.geometry.__class__.model_fields
+        if getattr(surface.geometry, field_name) is None
+    ]
 
-    if len(errors) > 0:
-        raise ExceptionGroup("One or more fields missing in surface.geometry", errors)
+    if missing_fields:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_GEOMETRY_FIELDS,
+            surface=surface,
+            message=f"Missing fields: {', '.join(missing_fields)}",
+        )
+
+    if surface.source is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE,
+            surface=surface,
+        )
+
+    if surface.source.crs is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_CRS,
+            surface=surface,
+        )
+
+    if surface.source.z_unit is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_Z_UNIT,
+            surface=surface,
+        )
+
+    if surface.source.z_domain is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_Z_DOMAIN,
+            surface=surface,
+        )
+
+    if surface.z_domain is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_Z_DOMAIN,
+            surface=surface,
+        )
+
+    # We currently don't process any other domains than `"TIME"` and `"DEPTH"`.
+    if surface.z_domain.lower() == "other":
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
+            surface=surface,
+            message=(
+                f"Domain '{surface.z_domain}' is invalid. Only 'TIME' and 'DEPTH' are "
+                "supported"
+            ),
+        )
 
     # Use repeatable uuuids.
     epc_uuid = str(uuid.uuid5(uuid_namespace, f"{surface.id}|epc"))
@@ -190,20 +244,58 @@ def surface_grid_record_to_resqml(
     title = surface.source.name or surface.id
     now = datetime.now(tz=timezone.utc)
 
+    if originator is not None:
+        # Prioritize `originator`-argument.
+        _originator = originator
+    elif surface.source.create_user is not None:
+        # Use source create user if no `originator` is passed in.
+        _originator = surface.source.create_user
+    else:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_ORIGINATOR,
+            surface=surface,
+            message=(
+                "Missing 'surface.source.create_user' and 'originator'. Provide an "
+                "'originator'"
+            ),
+        )
+
+    # We only user `surface.source.update_user` if the originator is not one
+    # that we passed in. In other words, either we use the originator and
+    # editor from the source system, or we set both the originator and editor
+    # to be the originator passed in by the user. It does not make sense for
+    # there to be a new originator (provided by the user), and then an editor
+    # from the source system.
+    if surface.source.update_user is not None and _originator != originator:
+        editor = surface.source.update_user
+    else:
+        editor = _originator
+
+    if surface.source.create_date_utc is not None:
+        creation = surface.source.create_date_utc
+    elif surface.processing is not None and surface.processing.create_date_utc:
+        creation = surface.processing.create_date_utc
+    else:
+        creation = now
+
+    if surface.source.update_date_utc is not None:
+        last_update = surface.source.update_date_utc
+    elif surface.processing is not None and surface.processing.update_date_utc:
+        last_update = surface.processing.update_date_utc
+    else:
+        # The `last_update`-field can be `None`.
+        last_update = None
+
     shared_citation = ro.Citation(
         # Use the same title for all three objects. The type of the object will
         # distinguish them.
         title=title,
         # We use the source creator and editor for the originator and editor
         # fields. Same for creation and update datetimes.
-        originator=surface.source.create_user or originator,
-        creation=surface.source.create_date_utc
-        or surface.processing.create_date_utc
-        or now,
-        editor=surface.source.update_user or originator or surface.source.create_user,
-        # The `last_update`-field can be `None`.
-        last_update=surface.source.update_date_utc
-        or surface.processing.update_date_utc,
+        originator=_originator,
+        editor=editor,
+        creation=now,
+        last_update=last_update,
         description=description,
     )
 
@@ -220,7 +312,13 @@ def surface_grid_record_to_resqml(
     # Create a list of aliases.
     aliases = [raw_crs_alias]
 
-    z_unit = _time_length_unit_mapper(surface.source.z_unit)
+    try:
+        z_unit = _time_length_unit_mapper(surface.source.z_unit)
+    except NotImplementedError as e:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_UNIT_MAPPING,
+            surface=surface,
+        ) from e
 
     # Check that the z-unit makes sense for the z-domain. A length-based
     # (`ro.LengthUom`) z-unit should have a z-domain of `"DEPTH"`. Similarly,
@@ -232,9 +330,13 @@ def surface_grid_record_to_resqml(
         or isinstance(z_unit, ro.TimeUom)
         and surface.z_domain == "TIME"
     ):
-        raise ValueError(
-            f"Invalid combination of z-unit ({z_unit} from {surface.source.z_unit}) "
-            f"and z-domain ({surface.z_domain})"
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_UNIT_DOMAIN_COMBINATION,
+            surface=surface,
+            message=(
+                f"Invalid combination of z-unit ({z_unit} from "
+                f"{surface.source.z_unit}) and z-domain ({surface.z_domain})"
+            ),
         )
 
     # We will look up the crs-string via OSDU core. From this we get (1) the
@@ -244,24 +346,37 @@ def surface_grid_record_to_resqml(
     # crs-string, and this _must_ be a projected (horizontal) crs (otherwise we
     # don't support it).  In other words, we should not get any vertical
     # crs-strings.
-
     horizontal_osdu_crs = horizontal_crs_osdu_map(surface.source.crs)
-    assert horizontal_osdu_crs.name == surface.source.crs
 
     # Catch invalid crs types. We only deal with projected and bound crses.
     if horizontal_osdu_crs.crs_type not in ["ProjectedCRS", "BoundCRS"]:
-        raise NotImplementedError(
-            f"Unsupported coordinate reference system type: {horizontal_osdu_crs.crs_type}"
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_TYPE,
+            surface=surface,
         )
 
     # If the horizontal units are missing (i.e., `None`), we are most likely
     # dealing with a vertical crs, which we do not support.
     if horizontal_osdu_crs.horizontal_units is None:
-        raise ValueError(f"Missing horizontal units for crs '{surface.source.crs}'")
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_HORIZONTAL_CRS_UNITS,
+            surface=surface,
+            message=(
+                f"Missing horizontal units for crs '{surface.source.crs}' from OSDU"
+            ),
+        )
 
+    projected_crs: ro.ProjectedCrsEpsgCode | ro.ProjectedUnknownCrs
     if horizontal_osdu_crs.code_space.lower() == "epsg":
         projected_epsg_code = horizontal_osdu_crs.code_as_number
-        assert 1024 <= projected_epsg_code < 32767
+
+        if projected_epsg_code >= 32767 or projected_epsg_code < 1024:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.INVALID_EPSG_CODE,
+                surface=surface,
+                message=(f"Invalid EPSG-code ({projected_epsg_code}) from OSDU"),
+            )
+
         projected_crs = ro.ProjectedCrsEpsgCode(epsg_code=projected_epsg_code)
     elif horizontal_osdu_crs.code_space.lower() == "equinor":
         # Check if the bound CRS uses an EPSG-code for its source crs. If so,
@@ -270,7 +385,15 @@ def surface_grid_record_to_resqml(
             horizontal_osdu_crs.source_crs_authority is not None
             and horizontal_osdu_crs.source_crs_code is not None
         ):
-            assert horizontal_osdu_crs.source_crs_authority.lower() == "epsg"
+            if horizontal_osdu_crs.source_crs_authority.lower() != "epsg":
+                raise SurfaceGridProcessingError(
+                    code=SurfaceGridErrorCode.INVALID_SOURCE_CRS_AUTHORITY,
+                    surface=surface,
+                    message=(
+                        "Invalid source CRS authority "
+                        f"({horizontal_osdu_crs.source_crs_authority}) from OSDU"
+                    ),
+                )
             projected_crs = ro.ProjectedCrsEpsgCode(
                 epsg_code=horizontal_osdu_crs.source_crs_code
             )
@@ -299,19 +422,39 @@ def surface_grid_record_to_resqml(
         # `vertical_uom`-field is a little strange in this case.
         vertical_uom = ro.LengthUom.M
 
-    # The direction of positive z-values is decided by the `source.z_domain`.
-    zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
+    try:
+        # The direction of positive z-values is decided by the
+        # `source.z_domain`.
+        zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
+    except NotImplementedError as e:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
+            surface=surface,
+        ) from e
 
     if isinstance(z_unit, ro.LengthUom):
         # Get vertical EPSG-code based on vertical units and the direction of the
         # vertical axis.
-        vertical_epsg_code = _get_vertical_epsg_code(vertical_uom, zincreasing_downward)
-        vertical_crs = ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
-        osdu_vertical_crs = vertical_crs_osdu_map(int(vertical_epsg_code))
+        try:
+            vertical_epsg_code = _get_vertical_epsg_code(
+                vertical_uom, zincreasing_downward
+            )
+        except NotImplementedError as e:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_EPSG_CODE,
+                surface=surface,
+            ) from e
+
+        vertical_crs: ro.VerticalCrsEpsgCode | ro.VerticalUnknownCrs = (
+            ro.VerticalCrsEpsgCode(epsg_code=int(vertical_epsg_code))
+        )
+        osdu_vertical_crs = vertical_crs_osdu_map(str(vertical_epsg_code))
 
         if osdu_vertical_crs.crs_type.lower() != "verticalcrs":
-            raise NotImplementedError(
-                f"Unsupported vertical coordinate system type: {osdu_vertical_crs.crs_type}"
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_TYPE,
+                surface=surface,
+                message=f"Unsupported vertical coordinate system type: {osdu_vertical_crs.crs_type}",
             )
 
         vertical_uom_map = {
@@ -321,10 +464,14 @@ def surface_grid_record_to_resqml(
             osdu_vertical_crs.vertical_units is None
             or vertical_uom_map[osdu_vertical_crs.vertical_units] != vertical_uom
         ):
-            raise ValueError(
-                "The vertical units from OSDU core does not match the vertical units from "
-                f"the surface grid record: {osdu_vertical_crs.vertical_units} != "
-                f"{vertical_uom}"
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_UNIT_TYPE,
+                surface=surface,
+                message=(
+                    "The vertical units from OSDU does not match the vertical units "
+                    "from the surface grid record: "
+                    f"{osdu_vertical_crs.vertical_units} != {vertical_uom}"
+                ),
             )
 
         osdu_vertical_crs_alias = ro.ObjectAlias(
@@ -343,34 +490,55 @@ def surface_grid_record_to_resqml(
     )
     aliases.append(osdu_crs_alias)
 
-    shared_crs_parameters = {
-        "citation": shared_citation,
-        "uuid": crs_uuid,
-        "vertical_crs": vertical_crs,
-        "projected_crs": projected_crs,
-        # Explictily set zero rotation for the crs. The rotation is kept in the
-        # grid instead.
-        "areal_rotation": ro.PlaneAngleMeasure(value=0.0, uom=ro.PlaneAngleUom.RAD),
-        # Zero offset for the crs. Leave the local crs unaltered from the
-        # global crs (the EPSG-code, or crs-references in the aliases).
-        "xoffset": 0.0,
-        "yoffset": 0.0,
-        "zoffset": 0.0,
-        # We leave the axis-order to be the "canonical" choice.
-        "projected_axis_order": ro.AxisOrder2d.EASTING_NORTHING,
-        "projected_uom": projected_uom,
-        # See comments above on the strangeness of this field when we are
-        # dealing with a `ro.obj_LocalTime3dCrs`-object.
-        "vertical_uom": vertical_uom,
-        "zincreasing_downward": zincreasing_downward,
-        "aliases": aliases,
-    }
-
+    crs: ro.obj_LocalDepth3dCrs | ro.obj_LocalTime3dCrs
     if isinstance(z_unit, ro.LengthUom):
-        crs = ro.obj_LocalDepth3dCrs(**shared_crs_parameters)
+        crs = ro.obj_LocalDepth3dCrs(
+            citation=shared_citation,
+            uuid=crs_uuid,
+            vertical_crs=vertical_crs,
+            projected_crs=projected_crs,
+            # Explictily set zero rotation for the crs. The rotation is kept in the
+            # grid instead.
+            areal_rotation=ro.PlaneAngleMeasure(value=0.0, uom=ro.PlaneAngleUom.RAD),
+            # Zero offset for the crs. Leave the local crs unaltered from the
+            # global crs (the EPSG-code, or crs-references in the aliases).
+            xoffset=0.0,
+            yoffset=0.0,
+            zoffset=0.0,
+            # We leave the axis-order to be the "canonical" choice.
+            projected_axis_order=ro.AxisOrder2d.EASTING_NORTHING,
+            projected_uom=projected_uom,
+            # See comments above on the strangeness of this field when we are
+            # dealing with a `ro.obj_LocalTime3dCrs`-object.
+            vertical_uom=vertical_uom,
+            zincreasing_downward=zincreasing_downward,
+            aliases=aliases,
+        )
     else:
         assert isinstance(z_unit, ro.TimeUom)
-        crs = ro.obj_LocalTime3dCrs(time_uom=z_unit, **shared_crs_parameters)
+        crs = ro.obj_LocalTime3dCrs(
+            time_uom=z_unit,
+            citation=shared_citation,
+            uuid=crs_uuid,
+            vertical_crs=vertical_crs,
+            projected_crs=projected_crs,
+            # Explictily set zero rotation for the crs. The rotation is kept in the
+            # grid instead.
+            areal_rotation=ro.PlaneAngleMeasure(value=0.0, uom=ro.PlaneAngleUom.RAD),
+            # Zero offset for the crs. Leave the local crs unaltered from the
+            # global crs (the EPSG-code, or crs-references in the aliases).
+            xoffset=0.0,
+            yoffset=0.0,
+            zoffset=0.0,
+            # We leave the axis-order to be the "canonical" choice.
+            projected_axis_order=ro.AxisOrder2d.EASTING_NORTHING,
+            projected_uom=projected_uom,
+            # See comments above on the strangeness of this field when we are
+            # dealing with a `ro.obj_LocalTime3dCrs`-object.
+            vertical_uom=vertical_uom,
+            zincreasing_downward=zincreasing_downward,
+            aliases=aliases,
+        )
 
     # The `geometry.left_handed`-field is the same as the `yflip`-parameter in
     # `xtgeo`, and should be interpreted as such (i.e., it is independent of
