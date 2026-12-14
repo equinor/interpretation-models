@@ -458,7 +458,10 @@ def surface_grid_record_to_resqml(
             raise SurfaceGridProcessingError(
                 code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_TYPE,
                 surface=surface,
-                message=f"Unsupported vertical coordinate system type: {osdu_vertical_crs.crs_type}",
+                message=(
+                    "Unsupported vertical coordinate system type: "
+                    f"{osdu_vertical_crs.crs_type}"
+                ),
             )
 
         vertical_uom_map = {
