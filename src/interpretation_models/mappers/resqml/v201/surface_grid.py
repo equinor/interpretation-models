@@ -195,6 +195,10 @@ def surface_grid_record_to_resqml(
             message=f"Missing fields: {', '.join(missing_fields)}",
         )
 
+    assert surface.geometry.rotation is not None
+    assert surface.geometry.ncol is not None
+    assert surface.geometry.nrow is not None
+
     if surface.source is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_SOURCE,
