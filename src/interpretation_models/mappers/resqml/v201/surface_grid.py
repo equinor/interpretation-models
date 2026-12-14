@@ -298,7 +298,7 @@ def surface_grid_record_to_resqml(
         # fields. Same for creation and update datetimes.
         originator=_originator,
         editor=editor,
-        creation=now,
+        creation=creation,
         last_update=last_update,
         description=description,
     )
