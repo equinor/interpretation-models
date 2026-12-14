@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/equinor/interpretation-models/compare/v1.5.0...v1.6.0) (2026-12-14)
+
+
+### Features
+
+* **mapping:** added specific exception type and error codes ([#74](https://github.com/equinor/interpretation-models/issues/74)) ([bb1f716](https://github.com/equinor/interpretation-models/commit/bb1f7166a555fc17670cb02fecc24ecbfcf4575a))
+
 ## [1.5.0](https://github.com/equinor/interpretation-models/compare/v1.4.0...v1.5.0) (2026-12-08)
 
 
