@@ -1,7 +1,7 @@
 import datetime
 
 from interpretation_models.models import SourceContext
-import pytz
+from zoneinfo import ZoneInfo
 
 
 def localize_date(
@@ -10,8 +10,12 @@ def localize_date(
     """Attach the given timezone to a naive datetime (or convert an aware one)."""
     if timezone is None:
         return date
-    local_tz = pytz.timezone(timezone)
-    return local_tz.localize(date) if date.tzinfo is None else date.astimezone(local_tz)
+    local_tz = ZoneInfo(timezone)
+    return (
+        date.replace(tzinfo=local_tz)
+        if date.tzinfo is None
+        else date.astimezone(local_tz)
+    )
 
 
 def convert_date_to_utc(
@@ -19,8 +23,7 @@ def convert_date_to_utc(
 ) -> datetime.datetime:
     if timezone is None:
         return date
-    local_dt = localize_date(date, timezone)
-    return local_dt.astimezone(pytz.utc)
+    return localize_date(date, timezone).astimezone(datetime.timezone.utc)
 
 
 def id_generate(context: SourceContext, native_id: str) -> str:

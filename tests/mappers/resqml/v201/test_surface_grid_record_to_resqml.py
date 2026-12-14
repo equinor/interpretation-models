@@ -12,7 +12,6 @@ from interpretation_models.tables import unflatten_record
 class TestSurfaceGridRecordToResqml:
     def test_example_data_mapping(self, surface_grid_record) -> None:
         horizontal_crs_info = HorizontalCRSInfo(
-            name=surface_grid_record.source.crs,
             record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
             code_space="Equinor",
             code_as_number=123456567,
@@ -102,3 +101,32 @@ class TestSurfaceGridRecordToResqml:
 
         assert spacing1.count == surface_grid_record.geometry.ncol - 1
         assert spacing2.count == surface_grid_record.geometry.nrow - 1
+
+    def test_example_data_with_originator(self, surface_grid_record) -> None:
+        horizontal_crs_info = HorizontalCRSInfo(
+            record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+            code_space="Equinor",
+            code_as_number=123456567,
+            crs_type="BoundCRS",
+            horizontal_units="data-partition:reference-data--UnitOfMeasure:m:",
+            source_crs_authority="EPSG",
+            source_crs_code=1234,
+        )
+
+        vertical_crs_info = VerticalCRSInfo(
+            record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:654321",
+            crs_type="VerticalCRS",
+            vertical_units="data-partition:reference-data--UnitOfMeasure:m:",
+        )
+        originator = "foo"
+
+        resqml_objs = surface_grid_record_to_resqml(
+            surface_grid_record,
+            uuid_namespace=uuid.uuid4(),
+            horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+            vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            originator=originator,
+        )
+        crs = resqml_objs.crs
+        assert crs.citation.originator == originator
+        assert crs.citation.editor == originator
