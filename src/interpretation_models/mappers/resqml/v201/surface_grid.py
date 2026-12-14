@@ -620,6 +620,9 @@ def surface_grid_record_to_resqml(
         ],
     )
 
+    assert isinstance(gri.grid2d_patch.geometry.points, ro.Point3dZValueArray)
+    assert isinstance(gri.grid2d_patch.geometry.points.zvalues, ro.DoubleHdf5Array)
+
     return SurfaceGridResqmlObject(
         epc=epc,
         crs=crs,
