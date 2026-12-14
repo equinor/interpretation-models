@@ -12,7 +12,6 @@ from interpretation_models.tables import unflatten_record
 class TestSurfaceGridRecordToResqml:
     def test_example_data_mapping(self, surface_grid_record) -> None:
         horizontal_crs_info = HorizontalCRSInfo(
-            name=surface_grid_record.source.crs,
             record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
             code_space="Equinor",
             code_as_number=123456567,
