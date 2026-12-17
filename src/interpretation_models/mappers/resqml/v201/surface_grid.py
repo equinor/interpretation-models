@@ -36,7 +36,7 @@ class SurfaceGridErrorCode(enum.StrEnum):
     MISSING_SOURCE_CRS = "Missing source CRS"
     MISSING_SOURCE_Z_UNIT = "Missing source z-unit"
     MISSING_SOURCE_Z_DOMAIN = "Missing source z-domain"
-    MISSING_SOURCE_ORIGINATOR = "Missing source originator"
+    MISSING_SOURCE_CREATE_USER = "Missing source create user"
     MISSING_SOURCE_CREATE_DATE_UTC = "Missing source create date"
     MISSING_GEOMETRY = "Missing geometry"
     MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
@@ -204,7 +204,7 @@ def surface_grid_record_to_resqml(
 
     if surface.source.create_user is None:
         raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.MISSING_SOURCE_ORIGINATOR,
+            code=SurfaceGridErrorCode.MISSING_SOURCE_CREATE_USER,
             surface=surface,
         )
 
