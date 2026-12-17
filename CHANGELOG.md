@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0](https://github.com/equinor/interpretation-models/compare/v1.6.0...v1.7.0) (2026-12-17)
+
+
+### Features
+
+* **mapping:** added forgotten surface grid processing classes ([#76](https://github.com/equinor/interpretation-models/issues/76)) ([3553675](https://github.com/equinor/interpretation-models/commit/355367571ae02852330dfa38aba70903636cf785))
+* **mapping:** remove `originator` argument ([#78](https://github.com/equinor/interpretation-models/issues/78)) ([752b820](https://github.com/equinor/interpretation-models/commit/752b820f76ac7687b6022b1b60dfcbe859d1fd99))
+
 ## [1.6.0](https://github.com/equinor/interpretation-models/compare/v1.5.0...v1.6.0) (2026-12-14)
 
 
