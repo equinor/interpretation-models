@@ -3,7 +3,6 @@ import math
 from dataclasses import dataclass
 import typing
 import uuid
-from datetime import datetime, timezone
 
 import numpy as np
 import resqml_objects.v201 as ro
@@ -37,7 +36,8 @@ class SurfaceGridErrorCode(enum.StrEnum):
     MISSING_SOURCE_CRS = "Missing source CRS"
     MISSING_SOURCE_Z_UNIT = "Missing source z-unit"
     MISSING_SOURCE_Z_DOMAIN = "Missing source z-domain"
-    MISSING_SOURCE_ORIGINATOR = "Missing source originator"
+    MISSING_SOURCE_CREATE_USER = "Missing source create user"
+    MISSING_SOURCE_CREATE_DATE_UTC = "Missing source create date"
     MISSING_GEOMETRY = "Missing geometry"
     MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
     MISSING_HORIZONTAL_CRS_UNITS = "Missing horizontal CRS units"
@@ -52,6 +52,9 @@ class SurfaceGridErrorCode(enum.StrEnum):
     UNSUPPORTED_HORIZONTAL_CRS_TYPE = "Unsupported horizontal CRS type"
     INVALID_EPSG_CODE = "Invalid EPSG-code"
     INVALID_SOURCE_CRS_AUTHORITY = "Invalid source CRS authority"
+    INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION = (
+        "Invalid combination of source update user or update date"
+    )
 
 
 class SurfaceGridProcessingError(Exception):
@@ -133,7 +136,6 @@ def surface_grid_record_to_resqml(
     uuid_namespace: uuid.UUID,
     horizontal_crs_osdu_map: typing.Callable[[str], HorizontalCRSInfo],
     vertical_crs_osdu_map: typing.Callable[[str], VerticalCRSInfo],
-    originator: str | None = None,
     description: str | None = None,
 ) -> SurfaceGridResqmlObject:
     """Function mapping a `SurfaceGridRecord`-object to RESQML v2.0.1 objects.
@@ -155,11 +157,6 @@ def surface_grid_record_to_resqml(
         from the direction of the z-axis and the units of the z-values for the
         `SurfaceGridRecord`, and returns a `VerticalCRSInfo`-object. The
         intention is to the delegate the connection details to the caller.
-    originator
-        An optional parameter (provided that the `SurfaceGridRecord`-object
-        contains information on the original creator) to tell who created the
-        objects. Ideally this should not be necessary as we store the creator
-        (and updater) from the source, i.e., the `SurfaceGridRecord`.
     description
         An optional descriptive string that can be included. This string has no
         functional value, but can be useful for logging purposes.
@@ -205,6 +202,18 @@ def surface_grid_record_to_resqml(
             surface=surface,
         )
 
+    if surface.source.create_user is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_CREATE_USER,
+            surface=surface,
+        )
+
+    if surface.source.create_date_utc is None:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.MISSING_SOURCE_CREATE_DATE_UTC,
+            surface=surface,
+        )
+
     if surface.source.crs is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_SOURCE_CRS,
@@ -221,6 +230,32 @@ def surface_grid_record_to_resqml(
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_SOURCE_Z_DOMAIN,
             surface=surface,
+        )
+
+    # Check that `surface.source.update_user` and
+    # `surface.source.update_date_utc` are both set or unset at the same time.
+    # If only one of them are set, this is treated as invalid data.
+    if (
+        surface.source.update_user is None
+        and surface.source.update_date_utc is not None
+    ):
+        raise SurfaceGridProcessingError(
+            code=(
+                SurfaceGridErrorCode.INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION
+            ),
+            surface=surface,
+            message="Source update date is set, but missing source update user",
+        )
+    elif (
+        surface.source.update_user is not None
+        and surface.source.update_date_utc is None
+    ):
+        raise SurfaceGridProcessingError(
+            code=(
+                SurfaceGridErrorCode.INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION
+            ),
+            surface=surface,
+            message="Source update user is set, but missing source update date",
         )
 
     if surface.z_domain is None:
@@ -246,49 +281,6 @@ def surface_grid_record_to_resqml(
     gri_uuid = str(uuid.uuid5(uuid_namespace, f"{surface.id}|grid"))
 
     title = surface.source.name or surface.id
-    now = datetime.now(tz=timezone.utc)
-
-    if originator is not None:
-        # Prioritize `originator`-argument.
-        _originator = originator
-    elif surface.source.create_user is not None:
-        # Use source create user if no `originator` is passed in.
-        _originator = surface.source.create_user
-    else:
-        raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.MISSING_SOURCE_ORIGINATOR,
-            surface=surface,
-            message=(
-                "Missing 'surface.source.create_user' and 'originator'. Provide an "
-                "'originator'"
-            ),
-        )
-
-    # We only user `surface.source.update_user` if the originator is not one
-    # that we passed in. In other words, either we use the originator and
-    # editor from the source system, or we set both the originator and editor
-    # to be the originator passed in by the user. It does not make sense for
-    # there to be a new originator (provided by the user), and then an editor
-    # from the source system.
-    if surface.source.update_user is not None and _originator != originator:
-        editor = surface.source.update_user
-    else:
-        editor = _originator
-
-    if surface.source.create_date_utc is not None:
-        creation = surface.source.create_date_utc
-    elif surface.processing is not None and surface.processing.create_date_utc:
-        creation = surface.processing.create_date_utc
-    else:
-        creation = now
-
-    if surface.source.update_date_utc is not None:
-        last_update = surface.source.update_date_utc
-    elif surface.processing is not None and surface.processing.update_date_utc:
-        last_update = surface.processing.update_date_utc
-    else:
-        # The `last_update`-field can be `None`.
-        last_update = None
 
     shared_citation = ro.Citation(
         # Use the same title for all three objects. The type of the object will
@@ -296,10 +288,12 @@ def surface_grid_record_to_resqml(
         title=title,
         # We use the source creator and editor for the originator and editor
         # fields. Same for creation and update datetimes.
-        originator=_originator,
-        editor=editor,
-        creation=creation,
-        last_update=last_update,
+        originator=surface.source.create_user,
+        # The `editor`-field can be `None`.
+        editor=surface.source.update_user,
+        creation=surface.source.create_date_utc,
+        # The `last_update`-field can be `None`.
+        last_update=surface.source.update_date_utc,
         description=description,
     )
 
