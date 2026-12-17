@@ -30,7 +30,6 @@ class VerticalCRSInfo:
 
 
 class SurfaceGridErrorCode(enum.StrEnum):
-    MISSING_ID = "Missing surface grid ID"
     MISSING_Z_DOMAIN = "Missing z-domain"
     MISSING_SOURCE = "Missing source"
     MISSING_SOURCE_CRS = "Missing source CRS"
@@ -167,12 +166,6 @@ def surface_grid_record_to_resqml(
         The three RESQML v2.0.1 objects needed to represent a regular surface
         grid, along with the `path_in_hdf_file`-string used to index the array.
     """
-    if surface.id is None:
-        raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.MISSING_ID,
-            surface=surface,
-        )
-
     if surface.geometry is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_GEOMETRY,
@@ -192,6 +185,7 @@ def surface_grid_record_to_resqml(
             message=f"Missing fields: {', '.join(missing_fields)}",
         )
 
+    # Explicit asserts to ensure mypy understands that the fields are set.
     assert surface.geometry.rotation is not None
     assert surface.geometry.ncol is not None
     assert surface.geometry.nrow is not None
@@ -265,7 +259,7 @@ def surface_grid_record_to_resqml(
         )
 
     # We currently don't process any other domains than `"TIME"` and `"DEPTH"`.
-    if surface.z_domain.lower() == "other":
+    if surface.z_domain.lower() not in ["time", "depth"]:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
             surface=surface,
