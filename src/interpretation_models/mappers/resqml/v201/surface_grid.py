@@ -57,6 +57,9 @@ class SurfaceGridErrorCode(enum.StrEnum):
     INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION = (
         "Invalid combination of source update user or update date"
     )
+    INVALID_VERTICAL_UOM_AND_VERTICAL_CRS_UNITS_COMBINATION = (
+        "Invalid combination of vertical uom and units from the vertical CRS"
+    )
 
 
 class SurfaceGridProcessingError(Exception):
@@ -504,7 +507,7 @@ def surface_grid_record_to_resqml(
         # Or that we are inconsistent in `_get_vertical_epsg_code`.
         if osdu_vertical_uom != vertical_uom:
             raise SurfaceGridProcessingError(
-                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_UNIT_TYPE,
+                code=SurfaceGridErrorCode.INVALID_VERTICAL_UOM_AND_VERTICAL_CRS_UNITS_COMBINATION,
                 surface=surface,
                 message=(
                     "The vertical units from OSDU does not match the vertical units "
