@@ -50,6 +50,7 @@ class SurfaceGridErrorCode(enum.StrEnum):
         "Unsupported combination of z-units and z-domain"
     )
     UNSUPPORTED_HORIZONTAL_CRS_TYPE = "Unsupported horizontal CRS type"
+    UNSUPPORTED_HORIZONTAL_CRS_UNITS = "Unsupported horizontal CRS units"
     INVALID_EPSG_CODE = "Invalid EPSG-code"
     INVALID_SOURCE_CRS_AUTHORITY = "Invalid source CRS authority"
     INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION = (
@@ -412,7 +413,18 @@ def surface_grid_record_to_resqml(
     projected_uom_map = {
         f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
     }
-    projected_uom = projected_uom_map[horizontal_osdu_crs.horizontal_units]
+
+    try:
+        projected_uom = projected_uom_map[horizontal_osdu_crs.horizontal_units]
+    except KeyError:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_UNITS,
+            surface=surface,
+            message=(
+                "Unsupported OSDU horizontal units: "
+                f"{horizontal_osdu_crs.horizontal_units}"
+            ),
+        )
 
     if isinstance(z_unit, ro.LengthUom):
         vertical_uom = z_unit
