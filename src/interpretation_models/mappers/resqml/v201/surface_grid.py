@@ -40,12 +40,13 @@ class SurfaceGridErrorCode(enum.StrEnum):
     MISSING_GEOMETRY = "Missing geometry"
     MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
     MISSING_HORIZONTAL_CRS_UNITS = "Missing horizontal CRS units"
+    MISSING_VERTICAL_CRS_UNITS = "Missing vertical CRS units"
     UNSUPPORTED_Z_DOMAIN = "Unsupported z-domain"
     UNSUPPORTED_SOURCE_Z_DOMAIN = "Unsupported source z-domain"
     UNSUPPORTED_UNIT_MAPPING = "Unsupported unit mapping"
     UNSUPPORTED_VERTICAL_CRS_TYPE = "Unsupported vertical CRS type"
     UNSUPPORTED_VERTICAL_EPSG_CODE = "Unsupported vertical EPSG code"
-    UNSUPPORTED_VERTICAL_UNIT_TYPE = "Unsupported vertical unit type"
+    UNSUPPORTED_VERTICAL_CRS_UNITS = "Unsupported vertical crs units"
     UNSUPPORTED_UNIT_DOMAIN_COMBINATION = (
         "Unsupported combination of z-units and z-domain"
     )
@@ -478,10 +479,30 @@ def surface_grid_record_to_resqml(
         vertical_uom_map = {
             f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
         }
-        if (
-            osdu_vertical_crs.vertical_units is None
-            or vertical_uom_map[osdu_vertical_crs.vertical_units] != vertical_uom
-        ):
+        if osdu_vertical_crs.vertical_units is None:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.MISSING_VERTICAL_CRS_UNITS,
+                surface=surface,
+                message="Missing vertical CRS units from OSDU",
+            )
+
+        try:
+            osdu_vertical_uom = vertical_uom_map[osdu_vertical_crs.vertical_units]
+        except KeyError:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_UNITS,
+                surface=surface,
+                message=(
+                    "Unsupported OSDU vertical units: "
+                    f"{osdu_vertical_crs.vertical_units}"
+                ),
+            )
+
+        # NOTE: This error can not be raised in the current form of the code.
+        # For this test to fail we need at least two elements in the
+        # `vertical_uom_map` or more options for the `_get_vertical_epsg_code`.
+        # Or that we are inconsistent in `_get_vertical_epsg_code`.
+        if osdu_vertical_uom != vertical_uom:
             raise SurfaceGridProcessingError(
                 code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_UNIT_TYPE,
                 surface=surface,
