@@ -51,11 +51,87 @@ def get_test_horizontal_crs_info() -> HorizontalCRSInfo:
     )
 
 
+def get_invalid_horizontal_crs_type() -> HorizontalCRSInfo:
+    return HorizontalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+        code_space="Equinor",
+        code_as_number=123456567,
+        crs_type="VerticalCRS",
+        horizontal_units="data-partition:reference-data--UnitOfMeasure:m:",
+        source_crs_authority="EPSG",
+        source_crs_code=1234,
+    )
+
+
+def get_invalid_horizontal_crs_units() -> HorizontalCRSInfo:
+    return HorizontalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+        code_space="Equinor",
+        code_as_number=123456567,
+        crs_type="BoundCRS",
+        horizontal_units=get_random_string(),
+        source_crs_authority="EPSG",
+        source_crs_code=1234,
+    )
+
+
+def get_missing_horizontal_crs_units() -> HorizontalCRSInfo:
+    return HorizontalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+        code_space="Equinor",
+        code_as_number=123456567,
+        crs_type="BoundCRS",
+        horizontal_units=None,
+        source_crs_authority="EPSG",
+        source_crs_code=1234,
+    )
+
+
+def get_invalid_horizontal_epsg_code() -> HorizontalCRSInfo:
+    return HorizontalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+        code_space="Equinor",
+        code_as_number=123456567,
+        crs_type="BoundCRS",
+        horizontal_units="data-partition:reference-data--UnitOfMeasure:m:",
+        source_crs_authority="EPSG",
+        source_crs_code=12345678,
+    )
+
+
+def get_invalid_horizontal_epsg_code_projected_crs() -> HorizontalCRSInfo:
+    return HorizontalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:123456",
+        code_space="EPSG",
+        code_as_number=123456567,
+        crs_type="ProjectedCRS",
+        horizontal_units="data-partition:reference-data--UnitOfMeasure:m:",
+        source_crs_authority=None,
+        source_crs_code=None,
+    )
+
+
 def get_test_vertical_crs_info() -> VerticalCRSInfo:
     return VerticalCRSInfo(
         record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:654321",
         crs_type="VerticalCRS",
         vertical_units="data-partition:reference-data--UnitOfMeasure:m:",
+    )
+
+
+def get_unsupported_vertical_crs_type() -> VerticalCRSInfo:
+    return VerticalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:654321",
+        crs_type="BoundCRS",
+        vertical_units="data-partition:reference-data--UnitOfMeasure:m:",
+    )
+
+
+def get_unsupported_vertical_crs_units() -> VerticalCRSInfo:
+    return VerticalCRSInfo(
+        record_id="data-partition:reference-data--CoordinateSystemReference:1.2.0:654321",
+        crs_type="VerticalCrs",
+        vertical_units="bar",
     )
 
 
@@ -78,6 +154,22 @@ def get_random_grid_geometry() -> GridGeometry:
 
 def get_random_valid_z_domain() -> str:
     return random.choice(["TIME", "DEPTH"])
+
+
+def get_random_valid_source_z_domain() -> str:
+    return random.choice(["TVD", "MD", "TVT", "TST", "TIME", "TVDSS", "SSTVD"])
+
+
+def get_random_valid_z_unit() -> str:
+    return random.choice(["meter", "meters", "ms"])
+
+
+def get_random_invalid_unit_domain_combination() -> Sequence[str]:
+    return random.choice([("meter", "TIME"), ("ms", "DEPTH"), ("ms", "DEPTH")])
+
+
+def get_random_valid_unit_domain_combination() -> Sequence[str]:
+    return random.choice([("ms", "TIME"), ("meter", "DEPTH"), ("meters", "DEPTH")])
 
 
 class TestSurfaceGridRecordToResqml:
@@ -396,7 +488,6 @@ class TestSurfaceGridRecordToResqml:
 
         assert exception_info.value.code == SurfaceGridErrorCode.MISSING_Z_DOMAIN
 
-
     def test_unsupported_z_domain(self) -> None:
         horizontal_crs_info = get_test_horizontal_crs_info()
         vertical_crs_info = get_test_vertical_crs_info()
@@ -424,7 +515,6 @@ class TestSurfaceGridRecordToResqml:
 
         assert exception_info.value.code == SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN
 
-
     def test_unsupported_unit_mapping(self) -> None:
         horizontal_crs_info = get_test_horizontal_crs_info()
         vertical_crs_info = get_test_vertical_crs_info()
@@ -450,4 +540,306 @@ class TestSurfaceGridRecordToResqml:
                 vertical_crs_osdu_map=lambda s: vertical_crs_info,
             )
 
-        assert exception_info.value.code == SurfaceGridErrorCode.UNSUPPORTED_UNIT_MAPPING
+        assert (
+            exception_info.value.code == SurfaceGridErrorCode.UNSUPPORTED_UNIT_MAPPING
+        )
+
+    def test_unsupported_unit_domain_combination(self) -> None:
+        horizontal_crs_info = get_test_horizontal_crs_info()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_invalid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_string(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_UNIT_DOMAIN_COMBINATION
+        )
+
+    def test_unsupported_horizontal_crs_type(self) -> None:
+        horizontal_crs_info = get_invalid_horizontal_crs_type()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_TYPE
+        )
+
+    def test_missing_horizontal_crs_units(self) -> None:
+        horizontal_crs_info = get_missing_horizontal_crs_units()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.MISSING_HORIZONTAL_CRS_UNITS
+        )
+
+    def test_invalid_epsg_code(self) -> None:
+        horizontal_crs_info = get_invalid_horizontal_epsg_code()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert exception_info.value.code == SurfaceGridErrorCode.INVALID_EPSG_CODE
+
+        horizontal_crs_info = get_invalid_horizontal_epsg_code_projected_crs()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert exception_info.value.code == SurfaceGridErrorCode.INVALID_EPSG_CODE
+
+    def test_unsupported_horizontal_crs_units(self) -> None:
+        horizontal_crs_info = get_invalid_horizontal_crs_units()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_UNITS
+        )
+
+    def test_unsupported_source_z_domain(self) -> None:
+        horizontal_crs_info = get_test_horizontal_crs_info()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        z_unit, z_domain = get_random_valid_unit_domain_combination()
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit=z_unit,
+                        z_domain=get_random_string(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain=z_domain,
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_SOURCE_Z_DOMAIN
+        )
+
+    def test_unsupported_vertical_epsg_code(self) -> None:
+        horizontal_crs_info = get_test_horizontal_crs_info()
+        vertical_crs_info = get_test_vertical_crs_info()
+
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit="ft",
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain="DEPTH",
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_EPSG_CODE
+        )
+
+    def test_unsupported_vertical_crs_type(self) -> None:
+        horizontal_crs_info = get_test_horizontal_crs_info()
+        vertical_crs_info = get_unsupported_vertical_crs_type()
+
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit="m",
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain="DEPTH",
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_TYPE
+        )
+
+    def test_unsupported_vertical_crs_units(self) -> None:
+        horizontal_crs_info = get_test_horizontal_crs_info()
+        vertical_crs_info = get_unsupported_vertical_crs_units()
+
+        with pytest.raises(SurfaceGridProcessingError) as exception_info:
+            surface_grid_record_to_resqml(
+                SurfaceGridRecord(
+                    id=get_random_string(),
+                    geometry=get_random_grid_geometry(),
+                    source=InterpretationSourceMetadata(
+                        create_user=get_random_string(),
+                        create_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                        crs=get_random_string(),
+                        z_unit="m",
+                        z_domain=get_random_valid_source_z_domain(),
+                        update_user=get_random_string(),
+                        update_date_utc=datetime.datetime.now(tz=datetime.timezone.utc),
+                    ),
+                    z_domain="DEPTH",
+                ),
+                uuid_namespace=uuid.uuid4(),
+                horizontal_crs_osdu_map=lambda s: horizontal_crs_info,
+                vertical_crs_osdu_map=lambda s: vertical_crs_info,
+            )
+
+        assert (
+            exception_info.value.code
+            == SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_UNITS
+        )
