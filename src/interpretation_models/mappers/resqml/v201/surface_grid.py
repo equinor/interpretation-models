@@ -41,6 +41,7 @@ class SurfaceGridErrorCode(enum.StrEnum):
     MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
     MISSING_HORIZONTAL_CRS_UNITS = "Missing horizontal CRS units"
     UNSUPPORTED_Z_DOMAIN = "Unsupported z-domain"
+    UNSUPPORTED_SOURCE_Z_DOMAIN = "Unsupported source z-domain"
     UNSUPPORTED_UNIT_MAPPING = "Unsupported unit mapping"
     UNSUPPORTED_VERTICAL_CRS_TYPE = "Unsupported vertical CRS type"
     UNSUPPORTED_VERTICAL_EPSG_CODE = "Unsupported vertical EPSG code"
@@ -420,7 +421,7 @@ def surface_grid_record_to_resqml(
         zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
     except NotImplementedError as e:
         raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
+            code=SurfaceGridErrorCode.UNSUPPORTED_SOURCE_Z_DOMAIN,
             surface=surface,
         ) from e
 
