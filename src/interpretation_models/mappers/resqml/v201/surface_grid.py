@@ -30,7 +30,6 @@ class VerticalCRSInfo:
 
 
 class SurfaceGridErrorCode(enum.StrEnum):
-    MISSING_ID = "Missing surface grid ID"
     MISSING_Z_DOMAIN = "Missing z-domain"
     MISSING_SOURCE = "Missing source"
     MISSING_SOURCE_CRS = "Missing source CRS"
@@ -41,19 +40,25 @@ class SurfaceGridErrorCode(enum.StrEnum):
     MISSING_GEOMETRY = "Missing geometry"
     MISSING_GEOMETRY_FIELDS = "Missing geometry fields"
     MISSING_HORIZONTAL_CRS_UNITS = "Missing horizontal CRS units"
+    MISSING_VERTICAL_CRS_UNITS = "Missing vertical CRS units"
     UNSUPPORTED_Z_DOMAIN = "Unsupported z-domain"
+    UNSUPPORTED_SOURCE_Z_DOMAIN = "Unsupported source z-domain"
     UNSUPPORTED_UNIT_MAPPING = "Unsupported unit mapping"
     UNSUPPORTED_VERTICAL_CRS_TYPE = "Unsupported vertical CRS type"
     UNSUPPORTED_VERTICAL_EPSG_CODE = "Unsupported vertical EPSG code"
-    UNSUPPORTED_VERTICAL_UNIT_TYPE = "Unsupported vertical unit type"
+    UNSUPPORTED_VERTICAL_CRS_UNITS = "Unsupported vertical crs units"
     UNSUPPORTED_UNIT_DOMAIN_COMBINATION = (
         "Unsupported combination of z-units and z-domain"
     )
     UNSUPPORTED_HORIZONTAL_CRS_TYPE = "Unsupported horizontal CRS type"
+    UNSUPPORTED_HORIZONTAL_CRS_UNITS = "Unsupported horizontal CRS units"
     INVALID_EPSG_CODE = "Invalid EPSG-code"
     INVALID_SOURCE_CRS_AUTHORITY = "Invalid source CRS authority"
     INVALID_SOURCE_UPDATE_USER_UPDATE_DATE_UTC_COMBINATION = (
         "Invalid combination of source update user or update date"
+    )
+    INVALID_VERTICAL_UOM_AND_VERTICAL_CRS_UNITS_COMBINATION = (
+        "Invalid combination of vertical uom and units from the vertical CRS"
     )
 
 
@@ -167,12 +172,6 @@ def surface_grid_record_to_resqml(
         The three RESQML v2.0.1 objects needed to represent a regular surface
         grid, along with the `path_in_hdf_file`-string used to index the array.
     """
-    if surface.id is None:
-        raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.MISSING_ID,
-            surface=surface,
-        )
-
     if surface.geometry is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_GEOMETRY,
@@ -192,6 +191,7 @@ def surface_grid_record_to_resqml(
             message=f"Missing fields: {', '.join(missing_fields)}",
         )
 
+    # Explicit asserts to ensure mypy understands that the fields are set.
     assert surface.geometry.rotation is not None
     assert surface.geometry.ncol is not None
     assert surface.geometry.nrow is not None
@@ -265,7 +265,7 @@ def surface_grid_record_to_resqml(
         )
 
     # We currently don't process any other domains than `"TIME"` and `"DEPTH"`.
-    if surface.z_domain.lower() == "other":
+    if surface.z_domain.lower() not in ["time", "depth"]:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
             surface=surface,
@@ -347,14 +347,15 @@ def surface_grid_record_to_resqml(
     horizontal_osdu_crs = horizontal_crs_osdu_map(surface.source.crs)
 
     # Catch invalid crs types. We only deal with projected and bound crses.
-    if horizontal_osdu_crs.crs_type not in ["ProjectedCRS", "BoundCRS"]:
+    if horizontal_osdu_crs.crs_type.lower() not in ["projectedcrs", "boundcrs"]:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_TYPE,
             surface=surface,
         )
 
     # If the horizontal units are missing (i.e., `None`), we are most likely
-    # dealing with a vertical crs, which we do not support.
+    # dealing with a vertical crs, which we do not support. This should be
+    # caught in the previous check for the `crs_type`.
     if horizontal_osdu_crs.horizontal_units is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_HORIZONTAL_CRS_UNITS,
@@ -392,6 +393,15 @@ def surface_grid_record_to_resqml(
                         f"({horizontal_osdu_crs.source_crs_authority}) from OSDU"
                     ),
                 )
+
+            projected_epsg_code = horizontal_osdu_crs.source_crs_code
+
+            if projected_epsg_code >= 32767 or projected_epsg_code < 1024:
+                raise SurfaceGridProcessingError(
+                    code=SurfaceGridErrorCode.INVALID_EPSG_CODE,
+                    surface=surface,
+                    message=(f"Invalid EPSG-code ({projected_epsg_code}) from OSDU"),
+                )
             projected_crs = ro.ProjectedCrsEpsgCode(
                 epsg_code=horizontal_osdu_crs.source_crs_code
             )
@@ -407,7 +417,18 @@ def surface_grid_record_to_resqml(
     projected_uom_map = {
         f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
     }
-    projected_uom = projected_uom_map[horizontal_osdu_crs.horizontal_units]
+
+    try:
+        projected_uom = projected_uom_map[horizontal_osdu_crs.horizontal_units]
+    except KeyError:
+        raise SurfaceGridProcessingError(
+            code=SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_UNITS,
+            surface=surface,
+            message=(
+                "Unsupported OSDU horizontal units: "
+                f"{horizontal_osdu_crs.horizontal_units}"
+            ),
+        )
 
     if isinstance(z_unit, ro.LengthUom):
         vertical_uom = z_unit
@@ -426,7 +447,7 @@ def surface_grid_record_to_resqml(
         zincreasing_downward = _zincreasing_downward_map(surface.source.z_domain)
     except NotImplementedError as e:
         raise SurfaceGridProcessingError(
-            code=SurfaceGridErrorCode.UNSUPPORTED_Z_DOMAIN,
+            code=SurfaceGridErrorCode.UNSUPPORTED_SOURCE_Z_DOMAIN,
             surface=surface,
         ) from e
 
@@ -461,12 +482,32 @@ def surface_grid_record_to_resqml(
         vertical_uom_map = {
             f"{data_partition_id}:reference-data--UnitOfMeasure:m:": ro.LengthUom.M,
         }
-        if (
-            osdu_vertical_crs.vertical_units is None
-            or vertical_uom_map[osdu_vertical_crs.vertical_units] != vertical_uom
-        ):
+        if osdu_vertical_crs.vertical_units is None:
             raise SurfaceGridProcessingError(
-                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_UNIT_TYPE,
+                code=SurfaceGridErrorCode.MISSING_VERTICAL_CRS_UNITS,
+                surface=surface,
+                message="Missing vertical CRS units from OSDU",
+            )
+
+        try:
+            osdu_vertical_uom = vertical_uom_map[osdu_vertical_crs.vertical_units]
+        except KeyError:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.UNSUPPORTED_VERTICAL_CRS_UNITS,
+                surface=surface,
+                message=(
+                    "Unsupported OSDU vertical units: "
+                    f"{osdu_vertical_crs.vertical_units}"
+                ),
+            )
+
+        # NOTE: This error can not be raised in the current form of the code.
+        # For this test to fail we need at least two elements in the
+        # `vertical_uom_map` or more options for the `_get_vertical_epsg_code`.
+        # Or that we are inconsistent in `_get_vertical_epsg_code`.
+        if osdu_vertical_uom != vertical_uom:
+            raise SurfaceGridProcessingError(
+                code=SurfaceGridErrorCode.INVALID_VERTICAL_UOM_AND_VERTICAL_CRS_UNITS_COMBINATION,
                 surface=surface,
                 message=(
                     "The vertical units from OSDU does not match the vertical units "
