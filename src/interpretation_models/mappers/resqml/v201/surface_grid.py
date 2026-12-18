@@ -342,7 +342,7 @@ def surface_grid_record_to_resqml(
     horizontal_osdu_crs = horizontal_crs_osdu_map(surface.source.crs)
 
     # Catch invalid crs types. We only deal with projected and bound crses.
-    if horizontal_osdu_crs.crs_type not in ["ProjectedCRS", "BoundCRS"]:
+    if horizontal_osdu_crs.crs_type.lower() not in ["projectedcrs", "boundcrs"]:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.UNSUPPORTED_HORIZONTAL_CRS_TYPE,
             surface=surface,
