@@ -388,6 +388,15 @@ def surface_grid_record_to_resqml(
                         f"({horizontal_osdu_crs.source_crs_authority}) from OSDU"
                     ),
                 )
+
+            projected_epsg_code = horizontal_osdu_crs.source_crs_code
+
+            if projected_epsg_code >= 32767 or projected_epsg_code < 1024:
+                raise SurfaceGridProcessingError(
+                    code=SurfaceGridErrorCode.INVALID_EPSG_CODE,
+                    surface=surface,
+                    message=(f"Invalid EPSG-code ({projected_epsg_code}) from OSDU"),
+                )
             projected_crs = ro.ProjectedCrsEpsgCode(
                 epsg_code=horizontal_osdu_crs.source_crs_code
             )
