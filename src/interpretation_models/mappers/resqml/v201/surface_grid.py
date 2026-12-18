@@ -349,7 +349,8 @@ def surface_grid_record_to_resqml(
         )
 
     # If the horizontal units are missing (i.e., `None`), we are most likely
-    # dealing with a vertical crs, which we do not support.
+    # dealing with a vertical crs, which we do not support. This should be
+    # caught in the previous check for the `crs_type`.
     if horizontal_osdu_crs.horizontal_units is None:
         raise SurfaceGridProcessingError(
             code=SurfaceGridErrorCode.MISSING_HORIZONTAL_CRS_UNITS,
